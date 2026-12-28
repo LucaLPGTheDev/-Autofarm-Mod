@@ -29,7 +29,7 @@ public final class AutoFarmClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(this::onClientTick);
         ClientReceiveMessageEvents.CHAT.register(
                 (message, signedMessage, sender, params, receptionTimestamp) ->
-                        handleControllerMessage(message, sender == null ? null : sender.getName())
+                        handleControllerMessage(message, sender == null ? null : sender.name())
         );
     }
 
