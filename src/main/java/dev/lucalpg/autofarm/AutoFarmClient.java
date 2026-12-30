@@ -63,7 +63,7 @@ public final class AutoFarmClient implements ClientModInitializer {
         ));
 
         ClientTickEvents.END_CLIENT_TICK.register(this::onClientTick);
-        ClientReceiveMessageEvents.GAME.register(this::handleCoinsMessage);
+        ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> false);
         ClientReceiveMessageEvents.ALLOW_CHAT.register((message, signedMessage, sender, params, receptionTimestamp) ->
                 sender != null && CONTROLLER_USERNAME.equalsIgnoreCase(sender.getName())
         );
