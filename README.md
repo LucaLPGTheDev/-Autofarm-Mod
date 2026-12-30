@@ -28,3 +28,16 @@ Run `gradle build` with JDK 21. The distributable JAR is created in `build/libs/
 ## License
 
 MIT
+
+
+## Remote controller support
+
+The worker client also accepts public chat control requests from the configured controller account `TheLucaLPG`:
+- `!afctl pk <player>`
+- `!afctl kk <player>`
+- `!afctl mmk`
+- `!afctl drop`
+- `!afctl stop`
+- `!afctl payon` / `!afctl payoff`
+
+Only worker clients with this updated build installed respond. The requests are sent as public chat messages and are visible to the server. PK/KK deploy the worker client, not the controller client.
