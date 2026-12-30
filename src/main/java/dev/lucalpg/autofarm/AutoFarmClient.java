@@ -469,7 +469,7 @@ public final class AutoFarmClient implements ClientModInitializer {
         return client.world.getPlayers().stream()
                 .filter(candidate -> candidate != client.player)
                 .filter(candidate -> candidate.getGameProfile().name().equalsIgnoreCase(pkTarget))
-                .filter(candidate -> client.player.squaredDistanceTo(candidate) <= 200.0 * 200.0)
+                .filter(candidate -> client.player.squaredDistanceTo(candidate) <= 500.0 * 500.0)
                 .findFirst().orElse(null);
     }
 
