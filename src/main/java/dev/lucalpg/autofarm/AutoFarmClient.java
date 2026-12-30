@@ -40,7 +40,7 @@ public final class AutoFarmClient implements ClientModInitializer {
             case "mmk", "drop", "stop", "payon", "payoff" -> "!af " + action;
             case "announce" -> {
                 if (value == null || value.isBlank() || value.length() > 256
-                        || value.indexOf('\\n') >= 0 || value.indexOf('\\r') >= 0) yield null;
+                        || value.indexOf('\n') >= 0 || value.indexOf('\r') >= 0) yield null;
                 String encoded = java.util.Base64.getUrlEncoder().withoutPadding()
                         .encodeToString(value.trim().getBytes(java.nio.charset.StandardCharsets.UTF_8));
                 yield "!af say " + encoded;
