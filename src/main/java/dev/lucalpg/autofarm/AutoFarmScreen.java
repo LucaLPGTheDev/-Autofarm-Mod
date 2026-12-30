@@ -18,52 +18,61 @@ public final class AutoFarmScreen extends Screen {
     @Override
     protected void init() {
         int center = width / 2;
-        int top = height / 2 - 112;
+        int top = height / 2 - 122;
 
-        playerName = new TextFieldWidget(textRenderer, center - 100, top, 200, 20, Text.literal("Player name"));
-        playerName.setPlaceholder(Text.literal("Minecraft username / recipient"));
+        playerName = new TextFieldWidget(textRenderer, center - 138, top + 28, 276, 20, Text.literal("Target"));
+        playerName.setPlaceholder(Text.literal("Target / recipient username"));
         addDrawableChild(playerName);
 
-        privateMessage = new TextFieldWidget(textRenderer, center - 100, top + 28, 200, 20, Text.literal("Private message"));
-        privateMessage.setPlaceholder(Text.literal("Message to send"));
+        privateMessage = new TextFieldWidget(textRenderer, center - 138, top + 54, 276, 20, Text.literal("Message"));
+        privateMessage.setPlaceholder(Text.literal("Private message"));
         addDrawableChild(privateMessage);
 
-        addDrawableChild(ButtonWidget.builder(Text.literal("Send message"), button -> {
+        addDrawableChild(ButtonWidget.builder(Text.literal("Send private message"), button -> {
             String target = playerName.getText().trim();
             String message = privateMessage.getText();
-            if (target.matches("[A-Za-z0-9_]{1,16}") && !message.isBlank() && message.length() <= 256) {
+            if (validName(target) && !message.isBlank() && message.length() <= 256) {
                 AutoFarmClient.sendPrivateMessage(target, message);
-                status = "Sent private message to " + target;
+                status = "Private message sent to " + target;
                 privateMessage.setText("");
             } else {
-                status = "Enter a valid recipient and message (max 256 chars)";
+                status = "Enter a valid target and message (max 256 chars)";
             }
-        }).dimensions(center - 100, top + 54, 200, 20).build());
+        }).dimensions(center - 138, top + 80, 276, 20).build());
 
-        addDrawableChild(ButtonWidget.builder(Text.literal("Start PK"), button -> {
+        addDrawableChild(ButtonWidget.builder(Text.literal("PK · Follow"), button -> {
             String target = playerName.getText().trim();
-            if (target.matches("[A-Za-z0-9_]{1,16}")) {
+            if (validName(target)) {
                 AutoFarmClient.startPk(target);
-                status = "PK selected: " + target;
-            } else {
-                status = "Enter a valid Minecraft username";
-            }
-        }).dimensions(center - 100, top + 80, 96, 20).build());
+                status = "PK follow: " + target;
+            } else status = "Enter a valid Minecraft username";
+        }).dimensions(center - 138, top + 106, 134, 20).build());
+
+        addDrawableChild(ButtonWidget.builder(Text.literal("KK · Engage"), button -> {
+            String target = playerName.getText().trim();
+            if (validName(target)) {
+                AutoFarmClient.startKk(target);
+                status = "KK target: " + target;
+            } else status = "Enter a valid Minecraft username";
+        }).dimensions(center + 4, top + 106, 134, 20).build());
 
         addDrawableChild(ButtonWidget.builder(Text.literal("MMK / AFK"), button -> {
             AutoFarmClient.startMmk();
             status = "MMK / AFK enabled";
-        }).dimensions(center + 4, top + 80, 96, 20).build());
+        }).dimensions(center - 138, top + 132, 134, 20).build());
+
+        addDrawableChild(ButtonWidget.builder(Text.literal("Drop armor"), button -> {
+            AutoFarmClient.dropOwnArmor();
+            status = "Dropped your equipped armor";
+        }).dimensions(center + 4, top + 132, 134, 20).build());
 
         addDrawableChild(ButtonWidget.builder(Text.literal("ALL-IN"), button -> {
             String target = playerName.getText().trim();
-            if (target.matches("[A-Za-z0-9_]{1,16}")) {
+            if (validName(target)) {
                 AutoFarmClient.requestAllIn(target);
                 status = "Checking exact /coins balance";
-            } else {
-                status = "Enter a valid recipient first";
-            }
-        }).dimensions(center - 100, top + 106, 96, 20).build());
+            } else status = "Enter a valid recipient first";
+        }).dimensions(center - 138, top + 158, 134, 20).build());
 
         addDrawableChild(ButtonWidget.builder(
                 Text.literal("Auto-pay: " + (AutoFarmClient.isAutoPayEnabled() ? "ON" : "OFF")),
@@ -72,29 +81,40 @@ public final class AutoFarmScreen extends Screen {
                     button.setMessage(Text.literal("Auto-pay: " + (AutoFarmClient.isAutoPayEnabled() ? "ON" : "OFF")));
                     status = "Auto-pay setting updated";
                 }
-        ).dimensions(center + 4, top + 106, 96, 20).build());
+        ).dimensions(center + 4, top + 158, 134, 20).build());
 
-        addDrawableChild(ButtonWidget.builder(Text.literal("Stop modes"), button -> {
+        addDrawableChild(ButtonWidget.builder(Text.literal("Stop all modes"), button -> {
             AutoFarmClient.stopModes();
-            status = "Modes stopped";
-        }).dimensions(center - 100, top + 132, 200, 20).build());
+            status = "All movement modes stopped";
+        }).dimensions(center - 138, top + 184, 276, 20).build());
 
         addDrawableChild(ButtonWidget.builder(Text.literal("Close"), button -> close())
-                .dimensions(center - 40, top + 158, 80, 20).build());
+                .dimensions(center - 48, top + 210, 96, 20).build());
+    }
+
+    private static boolean validName(String name) {
+        return name != null && name.matches("[A-Za-z0-9_]{1,16}");
     }
 
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         renderBackground(context, mouseX, mouseY, delta);
         int center = width / 2;
-        int top = height / 2 - 132;
-        context.fill(center - 118, top - 8, center + 118, top + 193, 0xD91B2333);
-        context.drawCenteredTextWithShadow(textRenderer, title, center, top, 0xFFFFFFFF);
+        int top = height / 2 - 122;
+
+        context.fill(center - 154, top - 12, center + 154, top + 242, 0xF0141B2A);
+        context.fill(center - 154, top - 12, center + 154, top - 9, 0xFF53C7B5);
+        context.drawCenteredTextWithShadow(textRenderer, title, center, top - 4, 0xFFFFFFFF);
         context.drawCenteredTextWithShadow(textRenderer,
-                "Mode: " + AutoFarmClient.getMode() + "  |  Auto-pay: " + (AutoFarmClient.isAutoPayEnabled() ? "ON" : "OFF"),
-                center, top + 16, 0xFFB8D7FF);
+                "MODE  " + AutoFarmClient.getMode() + "     •     AUTO-PAY  " + (AutoFarmClient.isAutoPayEnabled() ? "ON" : "OFF"),
+                center, top + 12, 0xFF9FC7E8);
+
         super.render(context, mouseX, mouseY, delta);
-        context.drawCenteredTextWithShadow(textRenderer, status, center, top + 185, 0xFFE6E6E6);
+
+        context.drawCenteredTextWithShadow(textRenderer, status, center, top + 232, 0xFFE7F0F7);
+        context.drawCenteredTextWithShadow(textRenderer,
+                "Buttons send directly; server-side commands are still visible to the server.",
+                center, top + 246, 0xFF9AA9BA);
     }
 
     @Override
