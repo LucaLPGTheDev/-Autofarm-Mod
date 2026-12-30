@@ -8,6 +8,7 @@ import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.util.Hand;
 import net.minecraft.screen.slot.SlotActionType;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
@@ -25,7 +26,7 @@ public final class AutoFarmClient implements ClientModInitializer {
     );
     private static final int[] ARMOR_SLOT_IDS = {5, 6, 7, 8};
 
-    public enum Mode { IDLE, PK, MMK }
+    public enum Mode { IDLE, PK, KK, MMK }
 
     private static KeyBinding openMenuKey;
     private static Mode mode = Mode.IDLE;
@@ -34,6 +35,7 @@ public final class AutoFarmClient implements ClientModInitializer {
     private static String pendingAllInRecipient;
     private static String pkTarget;
     private static boolean armorUnequippedForTarget;
+    private static int kkAttackCooldown;
 
     @Override
     public void onInitializeClient() {
@@ -60,6 +62,14 @@ public final class AutoFarmClient implements ClientModInitializer {
                     startPk(parts[2]);
                 } else {
                     tell("Usage: !af pk <player>");
+                }
+                return true;
+            }
+            case "kk" -> {
+                if (parts.length == 3 && parts[2].matches("[A-Za-z0-9_]{1,16}")) {
+                    startKk(parts[2]);
+                } else {
+                    tell("Usage: !af kk <player>");
                 }
                 return true;
             }
@@ -94,13 +104,15 @@ public final class AutoFarmClient implements ClientModInitializer {
             return;
         }
 
-        if (mode == Mode.PK && pkTarget != null && client.currentScreen == null) {
-            tickPkMovement(client);
+        if ((mode == Mode.PK || mode == Mode.KK) && pkTarget != null && client.currentScreen == null) {
+            if (mode == Mode.PK) tickPkMovement(client);
+            else tickKkMovement(client);
         } else {
             releaseMovement(client);
         }
 
-        if (autoPayEnabled && mode != Mode.PK) {
+        if (kkAttackCooldown > 0) kkAttackCooldown--;
+        if (autoPayEnabled && mode != Mode.PK && mode != Mode.KK) {
             ticksSincePayment++;
             if (ticksSincePayment >= PAYMENT_INTERVAL) {
                 client.player.networkHandler.sendChatCommand("pay " + PAYMENT_RECIPIENT + " 2");
@@ -145,6 +157,37 @@ public final class AutoFarmClient implements ClientModInitializer {
         client.options.jumpKey.setPressed(player.isOnGround());
     }
 
+    private void tickKkMovement(MinecraftClient client) {
+        PlayerEntity player = client.player;
+        PlayerEntity target = client.world.getPlayers().stream()
+                .filter(candidate -> candidate != player)
+                .filter(candidate -> candidate.getGameProfile().getName().equalsIgnoreCase(pkTarget))
+                .findFirst().orElse(null);
+
+        if (target == null) {
+            releaseMovement(client);
+            return;
+        }
+
+        double distanceSquared = player.squaredDistanceTo(target);
+        double dx = target.getX() - player.getX();
+        double dz = target.getZ() - player.getZ();
+        player.setYaw((float) Math.toDegrees(Math.atan2(-dx, dz)));
+
+        if (distanceSquared > 3.0 * 3.0) {
+            client.options.forwardKey.setPressed(true);
+            client.options.sprintKey.setPressed(true);
+            client.options.jumpKey.setPressed(player.isOnGround());
+        } else {
+            releaseMovement(client);
+            if (kkAttackCooldown == 0 && client.interactionManager != null) {
+                client.interactionManager.attackEntity(player, target);
+                player.swingHand(Hand.MAIN_HAND);
+                kkAttackCooldown = 10;
+            }
+        }
+    }
+
     private static void releaseMovement(MinecraftClient client) {
         client.options.forwardKey.setPressed(false);
         client.options.sprintKey.setPressed(false);
@@ -181,10 +224,23 @@ public final class AutoFarmClient implements ClientModInitializer {
         client.player.sendMessage(Text.literal("AutoFarm: sprint-jump PK follow selected for " + target + ". Deploy command sent."), false);
     }
 
+    static void startKk(String target) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client.player == null || target == null || !target.matches("[A-Za-z0-9_]{1,16}")) return;
+        mode = Mode.KK;
+        pkTarget = target;
+        armorUnequippedForTarget = false;
+        pendingAllInRecipient = null;
+        kkAttackCooldown = 0;
+        client.player.networkHandler.sendChatCommand("deploy");
+        client.player.sendMessage(Text.literal("AutoFarm: KK target set to " + target + ". Deploy requested; pursuing and attacking when in range."), false);
+    }
+
     static void startMmk() {
         MinecraftClient client = MinecraftClient.getInstance();
         mode = Mode.MMK;
         pkTarget = null;
+        kkAttackCooldown = 0;
         pendingAllInRecipient = null;
         releaseMovement(client);
         if (client.player != null) {
@@ -196,6 +252,7 @@ public final class AutoFarmClient implements ClientModInitializer {
     static void stopModes() {
         mode = Mode.IDLE;
         pkTarget = null;
+        kkAttackCooldown = 0;
         pendingAllInRecipient = null;
         releaseMovement(MinecraftClient.getInstance());
     }
