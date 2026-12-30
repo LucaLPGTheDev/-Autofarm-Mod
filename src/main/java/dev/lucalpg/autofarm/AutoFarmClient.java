@@ -40,6 +40,7 @@ public final class AutoFarmClient implements ClientModInitializer {
     private static String pkTarget;
     private static boolean armorUnequippedForTarget;
     private static int kkAttackCooldown;
+    private static boolean respawnRequested;
 
     @Override
     public void onInitializeClient() {
@@ -132,6 +133,26 @@ public final class AutoFarmClient implements ClientModInitializer {
         if (client.player == null || client.world == null) {
             releaseMovement(client);
             return;
+        }
+
+        // Keep the selected mode through death. Request respawn once, then restart its server command.
+        if (client.player.isDead() || client.player.getHealth() <= 0.0F) {
+            releaseMovement(client);
+            if (!respawnRequested && client.currentScreen instanceof net.minecraft.client.gui.screen.DeathScreen) {
+                respawnRequested = true;
+                client.player.requestRespawn();
+            }
+            return;
+        }
+        if (respawnRequested) {
+            respawnRequested = false;
+            if (mode == Mode.MMK) {
+                client.player.networkHandler.sendChatCommand("afk");
+            } else if (mode == Mode.PK || mode == Mode.KK) {
+                armorUnequippedForTarget = false;
+                kkAttackCooldown = 0;
+                client.player.networkHandler.sendChatCommand("deploy");
+            }
         }
 
         if ((mode == Mode.PK || mode == Mode.KK) && pkTarget != null && client.currentScreen == null) {
@@ -247,6 +268,7 @@ public final class AutoFarmClient implements ClientModInitializer {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.player == null || target == null || !target.matches("[A-Za-z0-9_]{1,16}")) return;
         mode = Mode.PK;
+        respawnRequested = false;
         pkTarget = target;
         armorUnequippedForTarget = false;
         pendingAllInRecipient = null;
@@ -258,6 +280,7 @@ public final class AutoFarmClient implements ClientModInitializer {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.player == null || target == null || !target.matches("[A-Za-z0-9_]{1,16}")) return;
         mode = Mode.KK;
+        respawnRequested = false;
         pkTarget = target;
         armorUnequippedForTarget = false;
         pendingAllInRecipient = null;
@@ -269,6 +292,7 @@ public final class AutoFarmClient implements ClientModInitializer {
     static void startMmk() {
         MinecraftClient client = MinecraftClient.getInstance();
         mode = Mode.MMK;
+        respawnRequested = false;
         pkTarget = null;
         kkAttackCooldown = 0;
         pendingAllInRecipient = null;
@@ -281,6 +305,7 @@ public final class AutoFarmClient implements ClientModInitializer {
 
     static void stopModes() {
         mode = Mode.IDLE;
+        respawnRequested = false;
         pkTarget = null;
         kkAttackCooldown = 0;
         pendingAllInRecipient = null;
