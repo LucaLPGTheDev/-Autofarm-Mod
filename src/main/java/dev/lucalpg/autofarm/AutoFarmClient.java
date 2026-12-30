@@ -55,7 +55,7 @@ public final class AutoFarmClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(this::onClientTick);
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> handleCoinsMessage(message));
         ClientReceiveMessageEvents.CHAT.register((message, signedMessage, sender, params, receptionTimestamp) ->
-                handleRemoteCommand(signedMessage == null ? message.getString() : signedMessage.getContent(),
+                handleRemoteCommand(signedMessage == null ? message.getString() : signedMessage.getContent().getString(),
                         sender == null ? null : sender.name()));
         ClientSendMessageEvents.ALLOW_CHAT.register(message -> !handleLocalCommand(message));
     }
