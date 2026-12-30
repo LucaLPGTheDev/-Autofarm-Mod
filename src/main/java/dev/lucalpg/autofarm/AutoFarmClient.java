@@ -5,7 +5,6 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
-import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
@@ -26,14 +25,12 @@ public final class AutoFarmClient implements ClientModInitializer {
     private static final String PAYMENT_RECIPIENT = "TheLucaLPG";
     private static final String CONTROLLER_USERNAME = "TheLucaLPG";
     private static final Pattern REMOTE_COMMAND = Pattern.compile(
-            "(?i)^!af\\s+(pk|kk)\\s+([A-Za-z0-9_]{1,16})$|(?i)^!af\\s+(mmk|drop|stop|payon|payoff)$"
+"(?i)^!af\\s+(?:(pk|kk)\\s+([A-Za-z0-9_]{1,16})|(mmk))$"
     );
-    private static final Pattern REMOTE_ST = Pattern.compile("(?i)^!af\\s+st\\s+(.+)$");
     private static final Pattern PRIVATE_MESSAGE = Pattern.compile(
             "^\\s*([A-Za-z0-9_]{1,16})\\s*[➜→»]\\s*([A-Za-z0-9_]{1,16})\\s*:\\s*(.*?)\\s*$"
     );
     private static int mmkSettleTicks;
-    private static String announcementText = "Waiting for Command.";
     private static int deployMenuStage = -1;
     private static int deployMenuDelay;
     private static int deployMenuWaitTicks;
@@ -66,94 +63,31 @@ public final class AutoFarmClient implements ClientModInitializer {
         ));
 
         ClientTickEvents.END_CLIENT_TICK.register(this::onClientTick);
-        ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
-            handleCoinsMessage(message);
-            handlePrivateMessage(message);
-            handleControllerLine(message);
-        });
+        ClientReceiveMessageEvents.GAME.register(this::handleCoinsMessage);
+        ClientReceiveMessageEvents.ALLOW_CHAT.register((message, signedMessage, sender, params, receptionTimestamp) ->
+                sender != null && CONTROLLER_USERNAME.equalsIgnoreCase(sender.getName())
+        );
         ClientReceiveMessageEvents.CHAT.register((message, signedMessage, sender, params, receptionTimestamp) -> {
-            // Public !af broadcasts arrive as signed player chat. Only the configured controller is trusted.
+            if (sender == null || !CONTROLLER_USERNAME.equalsIgnoreCase(sender.getName())) return;
             String content = signedMessage == null ? message.getString() : signedMessage.getContent().getString();
-            String senderName = sender == null ? null : sender.name();
-            handleRemoteCommand(content, senderName);
+            handleRemoteCommand(content, sender.getName());
         });
         ClientSendMessageEvents.ALLOW_CHAT.register(message -> !handleLocalCommand(message));
-        HudRenderCallback.EVENT.register((drawContext, tickCounter) -> renderAnnouncement(drawContext));
-    }
-
-    // Some servers deliver public broadcasts as system/game messages instead of signed CHAT events.
-    // Accept only lines beginning with the configured controller username.
-    private void handleControllerLine(Text message) {
-        String line = message.getString().trim();
-        Matcher matcher = Pattern.compile("(?i)^TheLucaLPG\\s*(?::|➜|→|»)?\\s*(!af\\s+.+)$").matcher(line);
-        if (matcher.matches()) {
-            handleRemoteCommand(matcher.group(1), CONTROLLER_USERNAME);
-        }
-    }
-
-    private void handlePrivateMessage(Text message) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client.player == null) return;
-
-        Matcher privateMatcher = PRIVATE_MESSAGE.matcher(message.getString().trim());
-        if (!privateMatcher.matches()) return;
-
-        String sender = privateMatcher.group(1);
-        String recipient = privateMatcher.group(2);
-        String body = privateMatcher.group(3).trim();
-
-        // Only accept private messages addressed to this client and sent by the controller.
-        if (!CONTROLLER_USERNAME.equalsIgnoreCase(sender)
-                || !client.player.getGameProfile().name().equalsIgnoreCase(recipient)) return;
-
-        handleRemoteCommand(body, sender);
     }
 
     private void handleRemoteCommand(String messageContent, String senderName) {
         if (senderName == null || !CONTROLLER_USERNAME.equalsIgnoreCase(senderName)) return;
         String rawMessage = messageContent == null ? "" : messageContent.trim();
-        Matcher sayMatcher = Pattern.compile("(?i)^!af\\s+say\\s+(.+)$").matcher(rawMessage);
-        if (sayMatcher.matches()) {
-            String decoded;
-            try {
-                decoded = new String(java.util.Base64.getUrlDecoder().decode(sayMatcher.group(1).trim()),
-                        java.nio.charset.StandardCharsets.UTF_8);
-            } catch (IllegalArgumentException ex) {
-                return;
-            }
-            if (!decoded.isBlank() && decoded.length() <= 256
-                    && decoded.indexOf('\n') < 0 && decoded.indexOf('\r') < 0) announcementText = decoded;
-            return;
-        }
-        if (rawMessage.matches("(?i)^!af\\s+pk\\s+[A-Za-z0-9_]{1,16}$")
-                || rawMessage.matches("(?i)^!af\\s+kk\\s+[A-Za-z0-9_]{1,16}$")
-                || rawMessage.matches("(?i)^!af\\s+(mmk|drop|stop|payon|payoff)$")) {
-            announcementText = rawMessage;
-        }
-        Matcher stMatcher = REMOTE_ST.matcher(rawMessage);
-        if (stMatcher.matches()) {
-            executeStPayload(stMatcher.group(1));
-            return;
-        }
         Matcher matcher = REMOTE_COMMAND.matcher(rawMessage);
         if (!matcher.matches()) return;
-
         String movement = matcher.group(1);
         String target = matcher.group(2);
         String simple = matcher.group(3);
         if (movement != null) {
             if ("pk".equalsIgnoreCase(movement)) startPk(target);
             else startKk(target);
-            return;
-        }
-        if (simple == null) return;
-        switch (simple.toLowerCase()) {
-            case "mmk" -> startMmk();
-            case "drop" -> dropOwnArmor();
-            case "stop" -> stopModes();
-            case "payon" -> setAutoPay(true);
-            case "payoff" -> setAutoPay(false);
-            default -> { }
+        } else if (simple != null) {
+            startMmk();
         }
     }
 
@@ -177,11 +111,6 @@ public final class AutoFarmClient implements ClientModInitializer {
                 } else {
                     tell("Usage: !af kk <player>");
                 }
-                return true;
-            }
-            case "st" -> {
-                if (parts.length == 3) executeStPayload(parts[2]);
-                else tell("Usage: !af st <message-or-command>");
                 return true;
             }
             case "drop" -> {
@@ -235,19 +164,6 @@ public final class AutoFarmClient implements ClientModInitializer {
             }
         }
         return command ? "/" + result : result.toString();
-    }
-
-    private static void renderAnnouncement(net.minecraft.client.gui.DrawContext context) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client == null || client.options == null || client.getWindow() == null) return;
-        String shown = announcementText == null || announcementText.isBlank() ? "Waiting for Command." : announcementText;
-        int maxWidth = Math.min(420, client.getWindow().getScaledWidth() - 24);
-        int textWidth = client.textRenderer.getWidth(shown);
-        int boxWidth = Math.min(maxWidth, Math.max(180, textWidth + 24));
-        int left = (client.getWindow().getScaledWidth() - boxWidth) / 2;
-        int top = 12;
-        context.fill(left, top, left + boxWidth, top + 30, 0xD9000000);
-        context.drawCenteredTextWithShadow(client.textRenderer, Text.literal(shown), left + boxWidth / 2, top + 11, 0xFFFFFFFF);
     }
 
     private void onClientTick(MinecraftClient client) {
@@ -498,7 +414,6 @@ public final class AutoFarmClient implements ClientModInitializer {
     static boolean isAutoPayEnabled() { return autoPayEnabled; }
 
     static void startPk(String target) {
-        announcementText = "!af pk " + target;
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.player == null || target == null || !target.matches("[A-Za-z0-9_]{1,16}")) return;
         mode = Mode.PK;
@@ -511,7 +426,6 @@ public final class AutoFarmClient implements ClientModInitializer {
     }
 
     static void startKk(String target) {
-        announcementText = "!af kk " + target;
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.player == null || target == null || !target.matches("[A-Za-z0-9_]{1,16}")) return;
         mode = Mode.KK;
@@ -525,7 +439,6 @@ public final class AutoFarmClient implements ClientModInitializer {
     }
 
     static void startMmk() {
-        announcementText = "!af mmk";
         MinecraftClient client = MinecraftClient.getInstance();
         mode = Mode.MMK;
         mmkSettleTicks = 60;
@@ -541,7 +454,6 @@ public final class AutoFarmClient implements ClientModInitializer {
     }
 
     static void stopModes() {
-        announcementText = "!af stop";
         mode = Mode.IDLE;
         deployMenuStage = -1;
         respawnRequested = false;
