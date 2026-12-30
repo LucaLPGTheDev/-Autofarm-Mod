@@ -1,18 +1,14 @@
 {
   "schemaVersion": 1,
-  "id": "autofarm",
+  "id": "autofarm_controller",
   "version": "${version}",
-  "name": "AutoFarm",
-  "description": "Automatically jumps every 30 seconds and sends a configured payment command every 60 seconds.",
-  "authors": [
-    "LucaLPG"
-  ],
+  "name": "AutoFarm Controller",
+  "description": "A controller-only GUI that broadcasts requests to AutoFarm worker clients.",
+  "authors": ["LucaLPG"],
   "license": "MIT",
   "environment": "client",
   "entrypoints": {
-    "client": [
-      "dev.lucalpg.autofarm.AutoFarmClient"
-    ]
+    "client": ["dev.lucalpg.autofarm.AutoFarmClient"]
   },
   "depends": {
     "fabricloader": ">=0.20.1",
