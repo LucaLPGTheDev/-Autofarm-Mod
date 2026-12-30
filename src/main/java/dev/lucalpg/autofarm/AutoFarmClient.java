@@ -36,6 +36,9 @@ public final class AutoFarmClient implements ClientModInitializer {
     private static String announcementText = "Waiting for Command.";
     private static int deployMenuStage = -1;
     private static int deployMenuDelay;
+    private static int deployMenuWaitTicks;
+    private static int deployPreviousSyncId = -1;
+    private static String deployPreviousTitle = "";
     private static final Pattern EXACT_COINS = Pattern.compile(
             "(?i)You have\\s+(?:.*?\\s)?([0-9][0-9,]*)\\s+coins?\\b"
     );
@@ -310,33 +313,64 @@ public final class AutoFarmClient implements ClientModInitializer {
     private static void beginDeploySequence(MinecraftClient client) {
         if (client.player == null || client.player.networkHandler == null) return;
         deployMenuStage = 0;
-        deployMenuDelay = 20;
+        deployMenuDelay = 0;
+        deployMenuWaitTicks = 0;
+        deployPreviousSyncId = -1;
+        deployPreviousTitle = "";
         client.player.networkHandler.sendChatCommand("deploy");
     }
 
-    // Dashboard sword (13), confirmation lime pane (15), then NO ELYTRA barrier (15).
+    // Advance only after the server presents a new menu containing the exact expected item.
+    // A timeout aborts rather than risking a click in an unrelated inventory.
     private static void tickDeployMenu(MinecraftClient client) {
         if (deployMenuStage < 0 || client.player == null || client.interactionManager == null) return;
+
         if (deployMenuDelay > 0) {
             deployMenuDelay--;
             return;
         }
-        if (!(client.currentScreen instanceof HandledScreen<?>)) return;
+
+        if (deployMenuStage == 3) {
+            boolean menuChanged = !(client.currentScreen instanceof HandledScreen<?>);
+            if (client.currentScreen instanceof HandledScreen<?> screen) {
+                String title = screen.getTitle().getString();
+                int syncId = client.player.currentScreenHandler.syncId;
+                menuChanged = syncId != deployPreviousSyncId || !title.equals(deployPreviousTitle);
+            }
+            if (menuChanged) {
+                deployMenuStage = -1;
+                deployMenuWaitTicks = 0;
+                tell("Deploy sequence confirmed. Starting " + mode + " for " + pkTarget + ".");
+                return;
+            }
+            if (++deployMenuWaitTicks > 100) {
+                abortDeploySequence("final selection was not confirmed by the server");
+            }
+            return;
+        }
+
+        if (!(client.currentScreen instanceof HandledScreen<?> screen)) {
+            if (++deployMenuWaitTicks > 200) abortDeploySequence("deploy menu did not open");
+            return;
+        }
+
         var handler = client.player.currentScreenHandler;
-        int slot = switch (deployMenuStage) {
-            case 0 -> 13;
-            case 1, 2 -> 15;
-            default -> -1;
-        };
-        if (slot < 0) {
-            deployMenuStage = -1;
+        String title = screen.getTitle().getString();
+        if (deployMenuStage > 0
+                && handler.syncId == deployPreviousSyncId
+                && title.equals(deployPreviousTitle)) {
+            if (++deployMenuWaitTicks > 200) {
+                abortDeploySequence("server did not advance to the next deploy menu");
+            }
             return;
         }
+
+        int slot = deployMenuStage == 0 ? 13 : 15;
         if (slot >= handler.slots.size()) {
-            deployMenuStage = -1;
-            tell("Deploy menu layout did not match expected slots; stopped menu automation.");
+            abortDeploySequence("deploy menu did not contain the expected slot");
             return;
         }
+
         var stack = handler.slots.get(slot).getStack();
         boolean expectedItem = switch (deployMenuStage) {
             case 0 -> stack.isOf(Items.NETHERITE_SWORD);
@@ -344,18 +378,31 @@ public final class AutoFarmClient implements ClientModInitializer {
             case 2 -> stack.isOf(Items.BARRIER);
             default -> false;
         };
+
         if (!expectedItem) {
-            // Wait for the next menu to populate; never click an unrelated item.
-            deployMenuDelay = 5;
+            if (++deployMenuWaitTicks > 200) {
+                abortDeploySequence("expected " + (deployMenuStage == 0 ? "netherite sword"
+                        : deployMenuStage == 1 ? "light-green glass pane" : "barrier")
+                        + " was not found in slot " + slot);
+            }
             return;
         }
+
+        // Snapshot this menu before clicking. The next step cannot run until the
+        // server changes the menu identity (sync id or title).
+        deployPreviousSyncId = handler.syncId;
+        deployPreviousTitle = title;
+        deployMenuWaitTicks = 0;
         client.interactionManager.clickSlot(handler.syncId, slot, 0, SlotActionType.PICKUP, client.player);
         deployMenuStage++;
-        deployMenuDelay = 15;
-        if (deployMenuStage == 3) {
-            deployMenuStage = -1;
-            tell("Deploy selections sent. Following selected target: " + pkTarget + ".");
-        }
+        deployMenuDelay = 2;
+    }
+
+    private static void abortDeploySequence(String reason) {
+        deployMenuStage = -1;
+        deployMenuWaitTicks = 0;
+        releaseMovement(MinecraftClient.getInstance());
+        tell("Deploy sequence stopped: " + reason + ". No target action started.");
     }
 
     private void tickPkMovement(MinecraftClient client) {
