@@ -109,7 +109,7 @@ public final class AutoFarmClient implements ClientModInitializer {
     private void handleRemoteCommand(String messageContent, String senderName) {
         if (senderName == null || !CONTROLLER_USERNAME.equalsIgnoreCase(senderName)) return;
         String rawMessage = messageContent == null ? "" : messageContent.trim();
-        Matcher sayMatcher = Pattern.compile("(?i)^!af\\\\s+say\\\\s+(.+)$").matcher(rawMessage);
+        Matcher sayMatcher = Pattern.compile("(?i)^!af\\s+say\\s+(.+)$").matcher(rawMessage);
         if (sayMatcher.matches()) {
             String decoded;
             try {
@@ -122,9 +122,9 @@ public final class AutoFarmClient implements ClientModInitializer {
                     && decoded.indexOf('\n') < 0 && decoded.indexOf('\r') < 0) announcementText = decoded;
             return;
         }
-        if (rawMessage.matches("(?i)^!af\\\\s+pk\\\\s+[A-Za-z0-9_]{1,16}$")
-                || rawMessage.matches("(?i)^!af\\\\s+kk\\\\s+[A-Za-z0-9_]{1,16}$")
-                || rawMessage.matches("(?i)^!af\\\\s+(mmk|drop|stop|payon|payoff)$")) {
+        if (rawMessage.matches("(?i)^!af\\s+pk\\s+[A-Za-z0-9_]{1,16}$")
+                || rawMessage.matches("(?i)^!af\\s+kk\\s+[A-Za-z0-9_]{1,16}$")
+                || rawMessage.matches("(?i)^!af\\s+(mmk|drop|stop|payon|payoff)$")) {
             announcementText = rawMessage;
         }
         Matcher stMatcher = REMOTE_ST.matcher(rawMessage);
