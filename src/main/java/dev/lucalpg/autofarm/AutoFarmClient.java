@@ -41,7 +41,9 @@ public final class AutoFarmClient implements ClientModInitializer {
             case "st" -> {
                 if (value == null || value.isBlank() || value.length() > 256
                         || value.indexOf('\n') >= 0 || value.indexOf('\r') >= 0) yield null;
-                yield "!af st " + encode(value.trim());
+                String encoded = encode(value.trim());
+                if (encoded == null) yield null;
+                yield "!af st " + encoded;
             }
             default -> null;
         };
@@ -54,29 +56,18 @@ public final class AutoFarmClient implements ClientModInitializer {
     private static String encode(String input) {
         boolean isCommand = input.startsWith("/");
         String body = isCommand ? input.substring(1) : input;
+        // Cipher alphabet supports letters and spaces only; reject punctuation/digits rather than corrupting it.
+        if (body.isEmpty() || !body.matches("(?i)[a-z]+(?: [a-z]+)*")) return null;
         StringBuilder out = new StringBuilder();
         if (isCommand) out.append('/');
-        boolean previousWasSpace = true;
-        for (int i = 0; i < body.length(); i++) {
-            char c = Character.toLowerCase(body.charAt(i));
-            if (c == ' ') {
-                if (!previousWasSpace && out.length() > (isCommand ? 1 : 0)) out.append('*');
-                previousWasSpace = true;
-            } else if (c >= 'a' && c <= 'z') {
-                if (previousWasSpace && out.length() > (isCommand ? 1 : 0)
-                        && out.charAt(out.length() - 1) != '*') out.append('*');
-                else if (!previousWasSpace && out.length() > (isCommand ? 1 : 0)
-                        && out.charAt(out.length() - 1) != '*') out.append('<');
-                out.append(c - 'a' + 1);
-                previousWasSpace = false;
-            } else {
-                if (!previousWasSpace && out.length() > (isCommand ? 1 : 0)
-                        && out.charAt(out.length() - 1) != '*') out.append('<');
-                out.append(c);
-                previousWasSpace = false;
+        String[] words = body.toLowerCase(java.util.Locale.ROOT).split(" ");
+        for (int w = 0; w < words.length; w++) {
+            if (w > 0) out.append('*');
+            for (int i = 0; i < words[w].length(); i++) {
+                if (i > 0) out.append('<');
+                out.append(words[w].charAt(i) - 'a' + 1);
             }
         }
-        while (out.length() > 0 && out.charAt(out.length() - 1) == '*') out.setLength(out.length() - 1);
         return out.toString();
     }
 
