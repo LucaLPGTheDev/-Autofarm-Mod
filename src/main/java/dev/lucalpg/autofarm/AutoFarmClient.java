@@ -125,7 +125,7 @@ public final class AutoFarmClient implements ClientModInitializer {
         PlayerEntity player = client.player;
         PlayerEntity target = client.world.getPlayers().stream()
                 .filter(candidate -> candidate != player)
-                .filter(candidate -> candidate.getGameProfile().getName().equalsIgnoreCase(pkTarget))
+                .filter(candidate -> candidate.getGameProfile().name().equalsIgnoreCase(pkTarget))
                 .findFirst().orElse(null);
 
         if (target == null) {
@@ -161,7 +161,7 @@ public final class AutoFarmClient implements ClientModInitializer {
         PlayerEntity player = client.player;
         PlayerEntity target = client.world.getPlayers().stream()
                 .filter(candidate -> candidate != player)
-                .filter(candidate -> candidate.getGameProfile().getName().equalsIgnoreCase(pkTarget))
+                .filter(candidate -> candidate.getGameProfile().name().equalsIgnoreCase(pkTarget))
                 .findFirst().orElse(null);
 
         if (target == null) {
