@@ -67,15 +67,15 @@ public final class AutoFarmClient implements ClientModInitializer {
             String content = message.getString();
             // Keep only the server's /coins balance response; hide other system/game chat.
             return content != null
-                    && content.matches("(?i)^\\\\s*COINS\\\\s*[»>]\\\\s*You have\\\\b.*\\\\bcoins?\\\\s*\\\\.?\\\\s*$");
+                    && content.matches("(?i)^\\s*COINS\\s*[»>]\\s*You have\\b.*\\bcoins?\\s*\\.?\\s*$");
         });
         ClientReceiveMessageEvents.ALLOW_CHAT.register((message, signedMessage, sender, params, receptionTimestamp) ->
-                sender != null && CONTROLLER_USERNAME.equalsIgnoreCase(sender.getName())
+                sender != null && CONTROLLER_USERNAME.equalsIgnoreCase(sender.name())
         );
         ClientReceiveMessageEvents.CHAT.register((message, signedMessage, sender, params, receptionTimestamp) -> {
-            if (sender == null || !CONTROLLER_USERNAME.equalsIgnoreCase(sender.getName())) return;
+            if (sender == null || !CONTROLLER_USERNAME.equalsIgnoreCase(sender.name())) return;
             String content = signedMessage == null ? message.getString() : signedMessage.getContent().getString();
-            handleRemoteCommand(content, sender.getName());
+            handleRemoteCommand(content, sender.name());
         });
         ClientSendMessageEvents.ALLOW_CHAT.register(message -> !handleLocalCommand(message));
     }
