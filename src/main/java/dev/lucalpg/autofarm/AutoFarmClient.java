@@ -38,6 +38,13 @@ public final class AutoFarmClient implements ClientModInitializer {
                 yield "!af " + action + " " + value;
             }
             case "mmk", "drop", "stop", "payon", "payoff" -> "!af " + action;
+            case "announce" -> {
+                if (value == null || value.isBlank() || value.length() > 256
+                        || value.indexOf('\\n') >= 0 || value.indexOf('\\r') >= 0) yield null;
+                String encoded = encode(value.trim());
+                if (encoded == null || encoded.startsWith("/")) yield null;
+                yield "!af say " + encoded;
+            }
             case "st" -> {
                 if (value == null || value.isBlank() || value.length() > 256
                         || value.indexOf('\n') >= 0 || value.indexOf('\r') >= 0) yield null;
