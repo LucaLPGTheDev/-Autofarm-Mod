@@ -18,7 +18,7 @@ public final class AutoFarmClient implements ClientModInitializer {
         openMenuKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.autofarm.open_menu",
                 InputUtil.Type.KEYSYM,
-                GLFW.GLFW_KEY_RIGHT_SHIFT,
+                GLFW.GLFW_KEY_RIGHT_CONTROL,
                 KeyBinding.Category.create(Identifier.of("autofarm"))
         ));
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
