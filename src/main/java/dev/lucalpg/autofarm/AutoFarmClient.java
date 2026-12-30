@@ -119,7 +119,7 @@ public final class AutoFarmClient implements ClientModInitializer {
                 return;
             }
             if (!decoded.isBlank() && decoded.length() <= 256
-                    && decoded.indexOf('\\n') < 0 && decoded.indexOf('\\r') < 0) announcementText = decoded;
+                    && decoded.indexOf('\n') < 0 && decoded.indexOf('\r') < 0) announcementText = decoded;
             return;
         }
         if (rawMessage.matches("(?i)^!af\\\\s+pk\\\\s+[A-Za-z0-9_]{1,16}$")
