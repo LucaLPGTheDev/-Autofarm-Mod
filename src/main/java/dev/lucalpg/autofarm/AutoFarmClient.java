@@ -21,6 +21,10 @@ import java.util.regex.Pattern;
 public final class AutoFarmClient implements ClientModInitializer {
     private static final long PAYMENT_INTERVAL = 60L * 20L;
     private static final String PAYMENT_RECIPIENT = "TheLucaLPG";
+    private static final String CONTROLLER_USERNAME = "TheLucaLPG";
+    private static final Pattern REMOTE_COMMAND = Pattern.compile(
+            "(?i)^!afctl\\s+(pk|kk)\\s+([A-Za-z0-9_]{1,16})$|(?i)^!afctl\\s+(mmk|drop|stop|payon|payoff)$"
+    );
     private static final Pattern EXACT_COINS = Pattern.compile(
             "(?i)You have\\s+(?:.*?\\s)?([0-9][0-9,]*)\\s+coins?\\b"
     );
@@ -48,7 +52,33 @@ public final class AutoFarmClient implements ClientModInitializer {
 
         ClientTickEvents.END_CLIENT_TICK.register(this::onClientTick);
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> handleCoinsMessage(message));
+        ClientReceiveMessageEvents.CHAT.register((message, signedMessage, sender, params, receptionTimestamp) ->
+                handleRemoteCommand(message, sender == null ? null : sender.name()));
         ClientSendMessageEvents.ALLOW_CHAT.register(message -> !handleLocalCommand(message));
+    }
+
+    private void handleRemoteCommand(Text message, String senderName) {
+        if (senderName == null || !CONTROLLER_USERNAME.equalsIgnoreCase(senderName)) return;
+        Matcher matcher = REMOTE_COMMAND.matcher(message.getString().trim());
+        if (!matcher.matches()) return;
+
+        String movement = matcher.group(1);
+        String target = matcher.group(2);
+        String simple = matcher.group(3);
+        if (movement != null) {
+            if ("pk".equalsIgnoreCase(movement)) startPk(target);
+            else startKk(target);
+            return;
+        }
+        if (simple == null) return;
+        switch (simple.toLowerCase()) {
+            case "mmk" -> startMmk();
+            case "drop" -> dropOwnArmor();
+            case "stop" -> stopModes();
+            case "payon" -> setAutoPay(true);
+            case "payoff" -> setAutoPay(false);
+            default -> { }
+        }
     }
 
     private boolean handleLocalCommand(String message) {
@@ -258,7 +288,11 @@ public final class AutoFarmClient implements ClientModInitializer {
     }
 
     static void toggleAutoPay() {
-        autoPayEnabled = !autoPayEnabled;
+        setAutoPay(!autoPayEnabled);
+    }
+
+    private static void setAutoPay(boolean enabled) {
+        autoPayEnabled = enabled;
         ticksSincePayment = 0L;
     }
 
