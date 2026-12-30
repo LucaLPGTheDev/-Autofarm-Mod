@@ -24,6 +24,14 @@ public final class AutoFarmClient implements ClientModInitializer {
     private static final long PAYMENT_INTERVAL = 60L * 20L;
     private static String paymentRecipient = "TheLucaLPG";
     private static final String CONTROLLER_USERNAME = "TheLucaLPG";
+    private static final Pattern COINS_CHAT_FILTER = Pattern.compile(
+            "(?i)^\\s*COINS\\s*[»>]\\s*You have\\b.*\\bcoins?\\s*\\.?\\s*$"
+    );
+    private static final Pattern CONTROLLER_SYSTEM_CHAT_FILTER = Pattern.compile(
+            "(?i)^\\s*(?:\\[[^\\]]{1,32}\\]\\s*)?"
+                    + Pattern.quote(CONTROLLER_USERNAME)
+                    + "(?:\\s*(?:[:»>] | ➜ | → | »)\\s*|\\s*:)?.*$"
+    );
     private static final Pattern REMOTE_COMMAND = Pattern.compile(
 "(?i)^!af\\s+(?:(pk|kk)\\s+([A-Za-z0-9_]{1,16})|(mmk)|(switch)\\s+([A-Za-z0-9_]{1,16}))$"
     );
@@ -63,12 +71,16 @@ public final class AutoFarmClient implements ClientModInitializer {
         ));
 
         ClientTickEvents.END_CLIENT_TICK.register(this::onClientTick);
+        // Keep /coins and server-formatted messages whose visible sender prefix is TheLucaLPG.
         ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> {
+            if (overlay) return true;
             String content = message.getString();
-            // Keep only the server's /coins balance response; hide other system/game chat.
             return content != null
-                    && content.matches("(?i)^\\s*COINS\\s*[»>]\\s*You have\\b.*\\bcoins?\\s*\\.?\\s*$");
+                    && (COINS_CHAT_FILTER.matcher(content).matches()
+                    || CONTROLLER_SYSTEM_CHAT_FILTER.matcher(content).matches());
         });
+
+        // Signed player chat is authenticated by the actual sender profile.
         ClientReceiveMessageEvents.ALLOW_CHAT.register((message, signedMessage, sender, params, receptionTimestamp) ->
                 sender != null && CONTROLLER_USERNAME.equalsIgnoreCase(sender.name())
         );
