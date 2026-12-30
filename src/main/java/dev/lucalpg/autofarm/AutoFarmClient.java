@@ -61,9 +61,12 @@ public final class AutoFarmClient implements ClientModInitializer {
             handleCoinsMessage(message);
             handlePrivateMessage(message);
         });
-        ClientReceiveMessageEvents.CHAT.register((message, signedMessage, sender, params, receptionTimestamp) ->
-                handleRemoteCommand(signedMessage == null ? message.getString() : signedMessage.getContent().getString(),
-                        sender == null ? null : sender.name()));
+        ClientReceiveMessageEvents.CHAT.register((message, signedMessage, sender, params, receptionTimestamp) -> {
+            // Public !af broadcasts arrive as signed player chat. Only the configured controller is trusted.
+            String content = signedMessage == null ? message.getString() : signedMessage.getContent().getString();
+            String senderName = sender == null ? null : sender.name();
+            handleRemoteCommand(content, senderName);
+        });
         ClientSendMessageEvents.ALLOW_CHAT.register(message -> !handleLocalCommand(message));
     }
 
