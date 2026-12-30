@@ -93,6 +93,16 @@ public final class AutoFarmClient implements ClientModInitializer {
         ticksSincePayment = 0L;
     }
 
+    static void sendPrivateMessage(String recipient, String message) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client.player == null || recipient == null || !recipient.matches("[A-Za-z0-9_]{1,16}")) return;
+        if (message == null || message.isBlank()) return;
+        String cleanMessage = message.trim();
+        if (cleanMessage.length() > 256 || cleanMessage.indexOf('\n') >= 0 || cleanMessage.indexOf('\r') >= 0) return;
+        client.player.networkHandler.sendChatCommand("msg " + recipient + " " + cleanMessage);
+        client.player.sendMessage(Text.literal("AutoFarm: private message sent to " + recipient + "."), false);
+    }
+
     static void requestAllIn(String recipient) {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.player == null || recipient == null || !recipient.matches("[A-Za-z0-9_]{1,16}")) return;
