@@ -63,7 +63,12 @@ public final class AutoFarmClient implements ClientModInitializer {
         ));
 
         ClientTickEvents.END_CLIENT_TICK.register(this::onClientTick);
-        ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> false);
+        ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> {
+            String content = message.getString();
+            // Keep only the server's /coins balance response; hide other system/game chat.
+            return content != null
+                    && content.matches("(?i)^\\\\s*COINS\\\\s*[»>]\\\\s*You have\\\\b.*\\\\bcoins?\\\\s*\\\\.?\\\\s*$");
+        });
         ClientReceiveMessageEvents.ALLOW_CHAT.register((message, signedMessage, sender, params, receptionTimestamp) ->
                 sender != null && CONTROLLER_USERNAME.equalsIgnoreCase(sender.getName())
         );
