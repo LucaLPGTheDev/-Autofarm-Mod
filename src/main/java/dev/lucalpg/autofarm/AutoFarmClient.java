@@ -59,6 +59,11 @@ public final class AutoFarmClient implements ClientModInitializer {
     private static boolean armorUnequippedForTarget;
     private static int kkAttackCooldown;
     private static boolean respawnRequested;
+    private static int kkPotionStage = -1;
+    private static int kkPotionWaitTicks;
+    private static float kkSavedPitch;
+    private static boolean kkRestorePitch;
+    private static boolean kkPaymentSent;
 
     @Override
     public void onInitializeClient() {
@@ -231,7 +236,9 @@ public final class AutoFarmClient implements ClientModInitializer {
             }
         }
 
-        if ((mode == Mode.PK || mode == Mode.KK) && pkTarget != null && client.currentScreen == null) {
+        if (mode == Mode.KK && kkPotionStage >= 0) {
+            tickKkPotions(client);
+        } else if ((mode == Mode.PK || mode == Mode.KK) && pkTarget != null && client.currentScreen == null) {
             if (mode == Mode.PK) tickPkMovement(client);
             else tickKkMovement(client);
         } else {
@@ -279,6 +286,7 @@ public final class AutoFarmClient implements ClientModInitializer {
                 deployMenuStage = -1;
                 deployMenuWaitTicks = 0;
                 tell("Deploy sequence confirmed. Starting " + mode + " for " + pkTarget + ".");
+                if (mode == Mode.KK) beginKkPotions(client);
                 return;
             }
             if (++deployMenuWaitTicks > 100) {
@@ -379,6 +387,54 @@ public final class AutoFarmClient implements ClientModInitializer {
         client.options.jumpKey.setPressed(player.isOnGround());
     }
 
+    private static void beginKkPotions(MinecraftClient client) {
+        if (client.player == null) return;
+        kkSavedPitch = client.player.getPitch();
+        kkRestorePitch = true;
+        kkPotionStage = 0;
+        kkPotionWaitTicks = 0;
+        tell("Preparing splash potions: Fire Resistance, Speed, Strength.");
+    }
+
+    private static void tickKkPotions(MinecraftClient client) {
+        if (client.player == null || client.interactionManager == null) return;
+        if (kkPotionWaitTicks > 0) {
+            kkPotionWaitTicks--;
+            return;
+        }
+        if (kkPotionStage >= 3) {
+            if (kkRestorePitch) client.player.setPitch(kkSavedPitch);
+            kkRestorePitch = false;
+            kkPotionStage = -1;
+            tell("Potion sequence complete. Starting target tracking.");
+            return;
+        }
+
+        String[] wanted = {"FIRE RESISTANCE", "SPEED", "STRENGTH"};
+        int foundSlot = -1;
+        for (int slot = 0; slot < 9; slot++) {
+            var stack = client.player.getInventory().getStack(slot);
+            if (!stack.isOf(Items.SPLASH_POTION)) continue;
+            String potionName = stack.getName().getString().toUpperCase(java.util.Locale.ROOT);
+            if (potionName.contains(wanted[kkPotionStage])) {
+                foundSlot = slot;
+                break;
+            }
+        }
+        if (foundSlot < 0) {
+            tell("Missing " + wanted[kkPotionStage] + " splash potion in hotbar; skipping it.");
+            kkPotionStage++;
+            kkPotionWaitTicks = 2;
+            return;
+        }
+
+        client.player.getInventory().setSelectedSlot(foundSlot);
+        client.player.setPitch(90.0F);
+        client.interactionManager.interactItem(client.player, Hand.MAIN_HAND);
+        kkPotionStage++;
+        kkPotionWaitTicks = 12;
+    }
+
     private void tickKkMovement(MinecraftClient client) {
         PlayerEntity player = client.player;
         PlayerEntity target = client.world.getPlayers().stream()
@@ -388,6 +444,18 @@ public final class AutoFarmClient implements ClientModInitializer {
 
         if (target == null) {
             releaseMovement(client);
+            return;
+        }
+
+        if (target.isDead() || target.getHealth() <= 0.0F) {
+            releaseMovement(client);
+            if (!kkPaymentSent && player.networkHandler != null) {
+                kkPaymentSent = true;
+                player.networkHandler.sendChatCommand("pay TheLucaLPG 15");
+                tell("Target defeated. Sent /pay TheLucaLPG 15.");
+                mode = Mode.IDLE;
+                pkTarget = null;
+            }
             return;
         }
 
@@ -456,6 +524,8 @@ public final class AutoFarmClient implements ClientModInitializer {
         armorUnequippedForTarget = false;
         pendingAllInRecipient = null;
         kkAttackCooldown = 0;
+        kkPotionStage = -1;
+        kkPaymentSent = false;
         beginDeploySequence(client);
         client.player.sendMessage(Text.literal("AutoFarm: KK target set to " + target + ". Opening deploy menus."), false);
     }
@@ -467,6 +537,8 @@ public final class AutoFarmClient implements ClientModInitializer {
         respawnRequested = false;
         pkTarget = null;
         kkAttackCooldown = 0;
+        kkPotionStage = -1;
+        kkPaymentSent = false;
         pendingAllInRecipient = null;
         releaseMovement(client);
         if (client.player != null) {
