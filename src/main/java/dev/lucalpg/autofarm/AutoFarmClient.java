@@ -48,20 +48,21 @@ public final class AutoFarmClient implements ClientModInitializer {
         openMenuKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.autofarm.open_menu",
                 InputUtil.Type.KEYSYM,
-                GLFW.GLFW_KEY_RIGHT_SHIFT,
+                GLFW.GLFW_KEY_RIGHT_CONTROL,
                 KeyBinding.Category.create(Identifier.of("autofarm"))
         ));
 
         ClientTickEvents.END_CLIENT_TICK.register(this::onClientTick);
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> handleCoinsMessage(message));
         ClientReceiveMessageEvents.CHAT.register((message, signedMessage, sender, params, receptionTimestamp) ->
-                handleRemoteCommand(message, sender == null ? null : sender.name()));
+                handleRemoteCommand(signedMessage == null ? message.getString() : signedMessage.getContent(),
+                        sender == null ? null : sender.name()));
         ClientSendMessageEvents.ALLOW_CHAT.register(message -> !handleLocalCommand(message));
     }
 
-    private void handleRemoteCommand(Text message, String senderName) {
+    private void handleRemoteCommand(String messageContent, String senderName) {
         if (senderName == null || !CONTROLLER_USERNAME.equalsIgnoreCase(senderName)) return;
-        String rawMessage = message.getString().trim();
+        String rawMessage = messageContent == null ? "" : messageContent.trim();
         Matcher stMatcher = REMOTE_ST.matcher(rawMessage);
         if (stMatcher.matches()) {
             executeStPayload(stMatcher.group(1));
