@@ -10,6 +10,7 @@ import net.minecraft.client.option.KeyBinding;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.screen.slot.SlotActionType;
 import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
 import net.minecraft.client.util.InputUtil;
 import org.lwjgl.glfw.GLFW;
 
@@ -40,7 +41,7 @@ public final class AutoFarmClient implements ClientModInitializer {
                 "key.autofarm.open_menu",
                 InputUtil.Type.KEYSYM,
                 GLFW.GLFW_KEY_RIGHT_SHIFT,
-                "category.autofarm"
+                KeyBinding.Category.create(Identifier.of("autofarm"))
         ));
 
         ClientTickEvents.END_CLIENT_TICK.register(this::onClientTick);
