@@ -235,9 +235,21 @@ public final class AutoFarmClient implements ClientModInitializer {
             respawnRequested = false;
             if (mode == Mode.MMK) {
                 client.player.networkHandler.sendChatCommand("afk");
-            } else if (mode == Mode.PK || mode == Mode.KK) {
+            } else if (mode == Mode.KK) {
                 armorUnequippedForTarget = false;
                 kkAttackCooldown = 0;
+                PlayerEntity nearbyTarget = findKkTarget(client);
+                // Treat the target as being at spawn if they are already close after our respawn.
+                if (nearbyTarget != null && client.player.squaredDistanceTo(nearbyTarget) <= 16.0 * 16.0) {
+                    client.player.networkHandler.sendChatCommand(
+                            "msg TheLucaLPG Target In Spawn Stopped kk and Going Back Afk"
+                    );
+                    startMmk();
+                } else {
+                    beginDeploySequence(client);
+                }
+            } else if (mode == Mode.PK) {
+                armorUnequippedForTarget = false;
                 beginDeploySequence(client);
             }
         }
@@ -452,12 +464,17 @@ public final class AutoFarmClient implements ClientModInitializer {
         kkPotionWaitTicks = 12;
     }
 
-    private void tickKkMovement(MinecraftClient client) {
-        PlayerEntity player = client.player;
-        PlayerEntity target = client.world.getPlayers().stream()
-                .filter(candidate -> candidate != player)
+    private static PlayerEntity findKkTarget(MinecraftClient client) {
+        if (client.player == null || client.world == null || pkTarget == null) return null;
+        return client.world.getPlayers().stream()
+                .filter(candidate -> candidate != client.player)
                 .filter(candidate -> candidate.getGameProfile().name().equalsIgnoreCase(pkTarget))
                 .findFirst().orElse(null);
+    }
+
+    private void tickKkMovement(MinecraftClient client) {
+        PlayerEntity player = client.player;
+        PlayerEntity target = findKkTarget(client);
 
         if (target == null) {
             releaseMovement(client);
@@ -478,8 +495,11 @@ public final class AutoFarmClient implements ClientModInitializer {
 
         double distanceSquared = player.squaredDistanceTo(target);
         double dx = target.getX() - player.getX();
+        double dy = target.getEyeY() - player.getEyeY();
         double dz = target.getZ() - player.getZ();
+        double horizontalDistance = Math.sqrt(dx * dx + dz * dz);
         player.setYaw((float) Math.toDegrees(Math.atan2(-dx, dz)));
+        player.setPitch((float) -Math.toDegrees(Math.atan2(dy, horizontalDistance)));
 
         if (distanceSquared > 3.0 * 3.0) {
             client.options.forwardKey.setPressed(true);
