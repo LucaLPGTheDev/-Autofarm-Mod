@@ -22,10 +22,10 @@ import java.util.regex.Pattern;
 
 public final class AutoFarmClient implements ClientModInitializer {
     private static final long PAYMENT_INTERVAL = 60L * 20L;
-    private static final String PAYMENT_RECIPIENT = "TheLucaLPG";
+    private static String paymentRecipient = "TheLucaLPG";
     private static final String CONTROLLER_USERNAME = "TheLucaLPG";
     private static final Pattern REMOTE_COMMAND = Pattern.compile(
-"(?i)^!af\\s+(?:(pk|kk)\\s+([A-Za-z0-9_]{1,16})|(mmk))$"
+"(?i)^!af\\s+(?:(pk|kk)\\s+([A-Za-z0-9_]{1,16})|(mmk)|(switch)\\s+([A-Za-z0-9_]{1,16}))$"
     );
     private static final Pattern PRIVATE_MESSAGE = Pattern.compile(
             "^\\s*([A-Za-z0-9_]{1,16})\\s*[➜→»]\\s*([A-Za-z0-9_]{1,16})\\s*:\\s*(.*?)\\s*$"
@@ -83,11 +83,15 @@ public final class AutoFarmClient implements ClientModInitializer {
         String movement = matcher.group(1);
         String target = matcher.group(2);
         String simple = matcher.group(3);
+        String switchCommand = matcher.group(4);
+        String newRecipient = matcher.group(5);
         if (movement != null) {
             if ("pk".equalsIgnoreCase(movement)) startPk(target);
             else startKk(target);
         } else if (simple != null) {
             startMmk();
+        } else if (switchCommand != null) {
+            setPaymentRecipient(newRecipient);
         }
     }
 
@@ -119,6 +123,14 @@ public final class AutoFarmClient implements ClientModInitializer {
             }
             case "mmk" -> {
                 startMmk();
+                return true;
+            }
+            case "switch" -> {
+                if (parts.length == 3 && parts[2].matches("[A-Za-z0-9_]{1,16}")) {
+                    setPaymentRecipient(parts[2]);
+                } else {
+                    tell("Usage: !af switch <user>");
+                }
                 return true;
             }
             case "stop" -> {
@@ -220,7 +232,7 @@ public final class AutoFarmClient implements ClientModInitializer {
         if (autoPayEnabled && mode != Mode.PK && mode != Mode.KK) {
             ticksSincePayment++;
             if (ticksSincePayment >= PAYMENT_INTERVAL) {
-                client.player.networkHandler.sendChatCommand("pay " + PAYMENT_RECIPIENT + " 2");
+                client.player.networkHandler.sendChatCommand("pay " + paymentRecipient + " 2");
                 ticksSincePayment = 0L;
             }
         }
@@ -470,6 +482,12 @@ public final class AutoFarmClient implements ClientModInitializer {
     private static void setAutoPay(boolean enabled) {
         autoPayEnabled = enabled;
         ticksSincePayment = 0L;
+    }
+
+    private static void setPaymentRecipient(String recipient) {
+        if (recipient == null || !recipient.matches("[A-Za-z0-9_]{1,16}")) return;
+        paymentRecipient = recipient;
+        tell("Automatic payment recipient changed to " + paymentRecipient + ".");
     }
 
     static void sendPrivateMessage(String recipient, String message) {
