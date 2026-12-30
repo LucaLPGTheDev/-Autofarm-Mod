@@ -18,8 +18,8 @@ public final class AutoFarmScreen extends Screen {
     protected void init() {
         int cx = width / 2;
         int top = height / 2 - 112;
-        target = new TextFieldWidget(textRenderer, cx - 138, top + 28, 276, 20, Text.literal("Target"));
-        target.setPlaceholder(Text.literal("Target username for PK / KK"));
+        target = new TextFieldWidget(textRenderer, cx - 138, top + 32, 276, 20, Text.literal("Player username"));
+        target.setPlaceholder(Text.literal("Enter player name for PK / KK"));
         addDrawableChild(target);
 
         addDrawableChild(ButtonWidget.builder(Text.literal("PK · Follow + unequip at 2 blocks"), b -> {
@@ -65,6 +65,7 @@ public final class AutoFarmScreen extends Screen {
         context.fill(cx - 154, top - 12, cx + 154, top + 222, 0xF0141B2A);
         context.fill(cx - 154, top - 12, cx + 154, top - 9, 0xFF53C7B5);
         context.drawCenteredTextWithShadow(textRenderer, title, cx, top - 3, 0xFFFFFFFF);
+        context.drawTextWithShadow(textRenderer, "Player username (used by PK and KK):", cx - 138, top + 19, 0xFFE7F0F7);
         super.render(context, mouseX, mouseY, delta);
         context.drawCenteredTextWithShadow(textRenderer, status, cx, top + 210, 0xFFE7F0F7);
         context.drawCenteredTextWithShadow(textRenderer,
