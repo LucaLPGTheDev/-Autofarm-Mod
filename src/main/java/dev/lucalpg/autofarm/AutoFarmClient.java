@@ -138,7 +138,7 @@ public final class AutoFarmClient implements ClientModInitializer {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.player == null || client.getNetworkHandler() == null || payload == null || payload.isBlank()) return;
         String decoded = decodeIfCiphered(payload.trim());
-        if (decoded.isBlank() || decoded.length() > 256 || decoded.indexOf('\\n') >= 0 || decoded.indexOf('\\r') >= 0) return;
+        if (decoded.isBlank() || decoded.length() > 256 || decoded.indexOf('\n') >= 0 || decoded.indexOf('\r') >= 0) return;
         if (decoded.startsWith("/")) {
             client.player.networkHandler.sendChatCommand(decoded.substring(1));
         } else {
