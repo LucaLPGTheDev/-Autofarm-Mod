@@ -7,6 +7,7 @@ import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.option.KeyBinding;
+import net.minecraft.client.gui.screen.ingame.HandledScreen;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.Hand;
 import net.minecraft.screen.slot.SlotActionType;
@@ -30,6 +31,8 @@ public final class AutoFarmClient implements ClientModInitializer {
             "^\\s*([A-Za-z0-9_]{1,16})\\s*[➜→»]\\s*([A-Za-z0-9_]{1,16})\\s*:\\s*(.*?)\\s*$"
     );
     private static int mmkSettleTicks;
+    private static int deployMenuStage = -1;
+    private static int deployMenuDelay;
     private static final Pattern EXACT_COINS = Pattern.compile(
             "(?i)You have\\s+(?:.*?\\s)?([0-9][0-9,]*)\\s+coins?\\b"
     );
@@ -60,6 +63,7 @@ public final class AutoFarmClient implements ClientModInitializer {
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
             handleCoinsMessage(message);
             handlePrivateMessage(message);
+            handleControllerLine(message);
         });
         ClientReceiveMessageEvents.CHAT.register((message, signedMessage, sender, params, receptionTimestamp) -> {
             // Public !af broadcasts arrive as signed player chat. Only the configured controller is trusted.
@@ -68,6 +72,16 @@ public final class AutoFarmClient implements ClientModInitializer {
             handleRemoteCommand(content, senderName);
         });
         ClientSendMessageEvents.ALLOW_CHAT.register(message -> !handleLocalCommand(message));
+    }
+
+    // Some servers deliver public broadcasts as system/game messages instead of signed CHAT events.
+    // Accept only lines beginning with the configured controller username.
+    private void handleControllerLine(Text message) {
+        String line = message.getString().trim();
+        Matcher matcher = Pattern.compile("(?i)^TheLucaLPG\\s*(?::|➜|→|»)?\\s*(!af\\s+.+)$").matcher(line);
+        if (matcher.matches()) {
+            handleRemoteCommand(matcher.group(1), CONTROLLER_USERNAME);
+        }
     }
 
     private void handlePrivateMessage(Text message) {
@@ -221,6 +235,8 @@ public final class AutoFarmClient implements ClientModInitializer {
             }
             return;
         }
+        tickDeployMenu(client);
+
         if (mmkSettleTicks > 0) {
             mmkSettleTicks--;
             if (mmkSettleTicks == 0) {
@@ -235,7 +251,7 @@ public final class AutoFarmClient implements ClientModInitializer {
             } else if (mode == Mode.PK || mode == Mode.KK) {
                 armorUnequippedForTarget = false;
                 kkAttackCooldown = 0;
-                client.player.networkHandler.sendChatCommand("deploy");
+                beginDeploySequence(client);
             }
         }
 
@@ -253,6 +269,45 @@ public final class AutoFarmClient implements ClientModInitializer {
                 client.player.networkHandler.sendChatCommand("pay " + PAYMENT_RECIPIENT + " 2");
                 ticksSincePayment = 0L;
             }
+        }
+    }
+
+    private static void beginDeploySequence(MinecraftClient client) {
+        if (client.player == null || client.player.networkHandler == null) return;
+        deployMenuStage = 0;
+        deployMenuDelay = 20;
+        client.player.networkHandler.sendChatCommand("deploy");
+    }
+
+    // Dashboard sword (13), confirmation lime pane (15), then NO ELYTRA barrier (15).
+    private static void tickDeployMenu(MinecraftClient client) {
+        if (deployMenuStage < 0 || client.player == null || client.interactionManager == null) return;
+        if (deployMenuDelay > 0) {
+            deployMenuDelay--;
+            return;
+        }
+        if (!(client.currentScreen instanceof HandledScreen<?>)) return;
+        var handler = client.player.currentScreenHandler;
+        int slot = switch (deployMenuStage) {
+            case 0 -> 13;
+            case 1, 2 -> 15;
+            default -> -1;
+        };
+        if (slot < 0) {
+            deployMenuStage = -1;
+            return;
+        }
+        if (slot >= handler.slots.size()) {
+            deployMenuStage = -1;
+            tell("Deploy menu layout did not match expected slots; stopped menu automation.");
+            return;
+        }
+        client.interactionManager.clickSlot(handler.syncId, slot, 0, SlotActionType.PICKUP, client.player);
+        deployMenuStage++;
+        deployMenuDelay = 12;
+        if (deployMenuStage == 3) {
+            deployMenuStage = -1;
+            tell("Deploy selections sent. Following selected target: " + pkTarget + ".");
         }
     }
 
@@ -356,8 +411,8 @@ public final class AutoFarmClient implements ClientModInitializer {
         pkTarget = target;
         armorUnequippedForTarget = false;
         pendingAllInRecipient = null;
-        client.player.networkHandler.sendChatCommand("deploy");
-        client.player.sendMessage(Text.literal("AutoFarm: sprint-jump PK follow selected for " + target + ". Deploy command sent."), false);
+        beginDeploySequence(client);
+        client.player.sendMessage(Text.literal("AutoFarm: PK target selected: " + target + ". Opening deploy menus."), false);
     }
 
     static void startKk(String target) {
@@ -369,8 +424,8 @@ public final class AutoFarmClient implements ClientModInitializer {
         armorUnequippedForTarget = false;
         pendingAllInRecipient = null;
         kkAttackCooldown = 0;
-        client.player.networkHandler.sendChatCommand("deploy");
-        client.player.sendMessage(Text.literal("AutoFarm: KK target set to " + target + ". Deploy requested; pursuing and attacking when in range."), false);
+        beginDeploySequence(client);
+        client.player.sendMessage(Text.literal("AutoFarm: KK target set to " + target + ". Opening deploy menus."), false);
     }
 
     static void startMmk() {
@@ -390,6 +445,7 @@ public final class AutoFarmClient implements ClientModInitializer {
 
     static void stopModes() {
         mode = Mode.IDLE;
+        deployMenuStage = -1;
         respawnRequested = false;
         pkTarget = null;
         kkAttackCooldown = 0;
