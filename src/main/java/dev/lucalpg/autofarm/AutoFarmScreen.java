@@ -45,7 +45,7 @@ public final class AutoFarmScreen extends Screen {
         message.setMaxLength(256);
         message.setPlaceholder(Text.literal("Example: /msg Player Hello"));
         addDrawableChild(message);
-        addDrawableChild(ButtonWidget.builder(Text.literal("Send to workers (ciphered)"), b -> send("st", message.getText()))
+        addDrawableChild(ButtonWidget.builder(Text.literal("Send worker announcement"), b -> send("announce", message.getText()))
                 .dimensions(cx - 138, top + 184, 276, 20).build());
 
         addDrawableChild(ButtonWidget.builder(Text.literal("Stop all modes"), b -> send("stop", null))
@@ -60,12 +60,12 @@ public final class AutoFarmScreen extends Screen {
             status = "Enter a valid Minecraft username";
             return;
         }
-        if (action.equals("st") && (value == null || value.isBlank())) {
+        if ((action.equals("st") || action.equals("announce")) && (value == null || value.isBlank())) {
             status = "Enter a message or slash command";
             return;
         }
         status = AutoFarmClient.broadcast(action, value)
-                ? "Request broadcast: " + action.toUpperCase()
+                ? (action.equals("announce") ? "Announcement broadcast" : "Request broadcast: " + action.toUpperCase())
                 : "Not connected; request was not sent";
     }
 
