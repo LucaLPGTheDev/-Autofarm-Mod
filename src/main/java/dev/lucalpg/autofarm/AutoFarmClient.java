@@ -26,6 +26,10 @@ public final class AutoFarmClient implements ClientModInitializer {
             "(?i)^!af\\s+(pk|kk)\\s+([A-Za-z0-9_]{1,16})$|(?i)^!af\\s+(mmk|drop|stop|payon|payoff)$"
     );
     private static final Pattern REMOTE_ST = Pattern.compile("(?i)^!af\\s+st\\s+(.+)$");
+    private static final Pattern PRIVATE_MESSAGE = Pattern.compile(
+            "^\\\\s*([A-Za-z0-9_]{1,16})\\\\s*[➜→»]\\\\s*([A-Za-z0-9_]{1,16})\\\\s*:\\\\s*(.*?)\\\\s*$"
+    );
+    private static int mmkSettleTicks;
     private static final Pattern EXACT_COINS = Pattern.compile(
             "(?i)You have\\s+(?:.*?\\s)?([0-9][0-9,]*)\\s+coins?\\b"
     );
@@ -53,11 +57,32 @@ public final class AutoFarmClient implements ClientModInitializer {
         ));
 
         ClientTickEvents.END_CLIENT_TICK.register(this::onClientTick);
-        ClientReceiveMessageEvents.GAME.register((message, overlay) -> handleCoinsMessage(message));
+        ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            handleCoinsMessage(message);
+            handlePrivateMessage(message);
+        });
         ClientReceiveMessageEvents.CHAT.register((message, signedMessage, sender, params, receptionTimestamp) ->
                 handleRemoteCommand(signedMessage == null ? message.getString() : signedMessage.getContent().getString(),
                         sender == null ? null : sender.name()));
         ClientSendMessageEvents.ALLOW_CHAT.register(message -> !handleLocalCommand(message));
+    }
+
+    private void handlePrivateMessage(Text message) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client.player == null) return;
+
+        Matcher privateMatcher = PRIVATE_MESSAGE.matcher(message.getString().trim());
+        if (!privateMatcher.matches()) return;
+
+        String sender = privateMatcher.group(1);
+        String recipient = privateMatcher.group(2);
+        String body = privateMatcher.group(3).trim();
+
+        // Only accept private messages addressed to this client and sent by the controller.
+        if (!CONTROLLER_USERNAME.equalsIgnoreCase(sender)
+                || !client.player.getGameProfile().name().equalsIgnoreCase(recipient)) return;
+
+        handleRemoteCommand(body, sender);
     }
 
     private void handleRemoteCommand(String messageContent, String senderName) {
@@ -193,6 +218,13 @@ public final class AutoFarmClient implements ClientModInitializer {
             }
             return;
         }
+        if (mmkSettleTicks > 0) {
+            mmkSettleTicks--;
+            if (mmkSettleTicks == 0) {
+                tell("AFK command has had 3 seconds to complete.");
+            }
+        }
+
         if (respawnRequested) {
             respawnRequested = false;
             if (mode == Mode.MMK) {
@@ -341,6 +373,7 @@ public final class AutoFarmClient implements ClientModInitializer {
     static void startMmk() {
         MinecraftClient client = MinecraftClient.getInstance();
         mode = Mode.MMK;
+        mmkSettleTicks = 60;
         respawnRequested = false;
         pkTarget = null;
         kkAttackCooldown = 0;
