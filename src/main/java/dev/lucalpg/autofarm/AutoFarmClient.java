@@ -25,7 +25,7 @@ public final class AutoFarmClient implements ClientModInitializer {
     private static final Pattern REMOTE_COMMAND = Pattern.compile(
             "(?i)^!af\\s+(pk|kk)\\s+([A-Za-z0-9_]{1,16})$|(?i)^!af\\s+(mmk|drop|stop|payon|payoff)$"
     );
-    private static final Pattern REMOTE_ST = Pattern.compile("(?i)^!af\\\\s+st\\\\s+(.+)$");
+    private static final Pattern REMOTE_ST = Pattern.compile("(?i)^!af\\s+st\\s+(.+)$");
     private static final Pattern EXACT_COINS = Pattern.compile(
             "(?i)You have\\s+(?:.*?\\s)?([0-9][0-9,]*)\\s+coins?\\b"
     );
