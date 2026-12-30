@@ -2,20 +2,15 @@ package dev.lucalpg.autofarm;
 
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
 import net.minecraft.item.Items;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.Hand;
 import net.minecraft.screen.slot.SlotActionType;
 import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
-import net.minecraft.client.util.InputUtil;
-import org.lwjgl.glfw.GLFW;
 
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -56,7 +51,6 @@ public final class AutoFarmClient implements ClientModInitializer {
 
     public enum Mode { IDLE, PK, KK, MMK }
 
-    private static KeyBinding openMenuKey;
     private static Mode mode = Mode.IDLE;
     private static boolean autoPayEnabled = true;
     private static long ticksSincePayment;
@@ -68,13 +62,6 @@ public final class AutoFarmClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        openMenuKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-                "key.autofarm.open_menu",
-                InputUtil.Type.KEYSYM,
-                GLFW.GLFW_KEY_RIGHT_CONTROL,
-                KeyBinding.Category.create(Identifier.of("autofarm"))
-        ));
-
         ClientTickEvents.END_CLIENT_TICK.register(this::onClientTick);
         // Keep /coins and server-formatted messages whose visible sender prefix is TheLucaLPG.
         ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> {
@@ -210,14 +197,6 @@ public final class AutoFarmClient implements ClientModInitializer {
     }
 
     private void onClientTick(MinecraftClient client) {
-        while (openMenuKey.wasPressed()) {
-            if (client.currentScreen instanceof AutoFarmScreen) {
-                client.setScreen(null);
-            } else {
-                client.setScreen(new AutoFarmScreen());
-            }
-        }
-
         if (client.player == null || client.world == null) {
             releaseMovement(client);
             return;
