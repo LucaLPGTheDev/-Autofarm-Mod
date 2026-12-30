@@ -199,7 +199,7 @@ public final class AutoFarmClient implements ClientModInitializer {
         if (client.player != null) client.player.sendMessage(Text.literal("AutoFarm: " + message), false);
     }
 
-    private static void dropOwnArmor() {
+    static void dropOwnArmor() {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.player == null || client.interactionManager == null) return;
         for (int slot : ARMOR_SLOT_IDS) {
