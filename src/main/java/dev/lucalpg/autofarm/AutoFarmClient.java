@@ -36,9 +36,9 @@ public final class AutoFarmClient implements ClientModInitializer {
         String command = switch (action) {
             case "pk", "kk" -> {
                 if (!validName(target)) yield null;
-                yield "!afctl " + action + " " + target;
+                yield "!af " + action + " " + target;
             }
-            case "mmk", "drop", "stop", "payon", "payoff" -> "!afctl " + action;
+            case "mmk", "drop", "stop", "payon", "payoff" -> "!af " + action;
             default -> null;
         };
         if (command == null) return false;
