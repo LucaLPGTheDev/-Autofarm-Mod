@@ -98,7 +98,9 @@ public final class AutoFarmScreen extends Screen {
 
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-        renderBackground(context, mouseX, mouseY, delta);
+        // Avoid Screen.renderBackground: on 1.21.11 it requests a blur pass,
+        // which can conflict with other screen/render mixins and crash the client.
+        context.fill(0, 0, width, height, 0xC0101520);
         int center = width / 2;
         int top = height / 2 - 122;
 
