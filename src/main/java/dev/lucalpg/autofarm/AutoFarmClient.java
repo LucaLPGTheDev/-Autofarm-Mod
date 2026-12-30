@@ -7,6 +7,12 @@ import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
 import net.minecraft.item.Items;
+import net.minecraft.component.DataComponentTypes;
+import net.minecraft.component.type.PotionContentsComponent;
+import net.minecraft.entity.effect.StatusEffect;
+import net.minecraft.entity.effect.StatusEffectInstance;
+import net.minecraft.entity.effect.StatusEffects;
+import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.Hand;
 import net.minecraft.screen.slot.SlotActionType;
@@ -410,13 +416,24 @@ public final class AutoFarmClient implements ClientModInitializer {
             return;
         }
 
-        String[] wanted = {"FIRE RESISTANCE", "SPEED", "STRENGTH"};
+        String[] wanted = {"Fire Resistance", "Speed", "Strength"};
+        RegistryEntry<StatusEffect>[] effects = new RegistryEntry[] {
+                StatusEffects.FIRE_RESISTANCE, StatusEffects.SPEED, StatusEffects.STRENGTH
+        };
         int foundSlot = -1;
         for (int slot = 0; slot < 9; slot++) {
             var stack = client.player.getInventory().getStack(slot);
             if (!stack.isOf(Items.SPLASH_POTION)) continue;
-            String potionName = stack.getName().getString().toUpperCase(java.util.Locale.ROOT);
-            if (potionName.contains(wanted[kkPotionStage])) {
+            PotionContentsComponent contents = stack.get(DataComponentTypes.POTION_CONTENTS);
+            if (contents == null) continue;
+            boolean matches = false;
+            for (StatusEffectInstance effect : contents.getEffects()) {
+                if (effect.getEffectType().equals(effects[kkPotionStage])) {
+                    matches = true;
+                    break;
+                }
+            }
+            if (matches) {
                 foundSlot = slot;
                 break;
             }
