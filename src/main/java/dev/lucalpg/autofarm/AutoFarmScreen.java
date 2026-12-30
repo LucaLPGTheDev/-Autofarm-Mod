@@ -93,8 +93,6 @@ public final class AutoFarmScreen extends Screen {
         context.drawCenteredTextWithShadow(textRenderer,
                 "Mode: " + AutoFarmClient.getMode() + "  |  Auto-pay: " + (AutoFarmClient.isAutoPayEnabled() ? "ON" : "OFF"),
                 center, top + 16, 0xFFB8D7FF);
-        context.drawTextWithShadow(textRenderer, "Recipient", center - 100, top + 12, 0xFFFFFFFF);
-        context.drawTextWithShadow(textRenderer, "Message", center - 100, top + 40, 0xFFFFFFFF);
         super.render(context, mouseX, mouseY, delta);
         context.drawCenteredTextWithShadow(textRenderer, status, center, top + 185, 0xFFE6E6E6);
     }
