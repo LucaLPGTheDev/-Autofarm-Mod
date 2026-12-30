@@ -8,6 +8,7 @@ import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
+import net.minecraft.item.Items;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.Hand;
 import net.minecraft.screen.slot.SlotActionType;
@@ -302,9 +303,21 @@ public final class AutoFarmClient implements ClientModInitializer {
             tell("Deploy menu layout did not match expected slots; stopped menu automation.");
             return;
         }
+        var stack = handler.slots.get(slot).getStack();
+        boolean expectedItem = switch (deployMenuStage) {
+            case 0 -> stack.isOf(Items.NETHERITE_SWORD);
+            case 1 -> stack.isOf(Items.LIME_STAINED_GLASS_PANE);
+            case 2 -> stack.isOf(Items.BARRIER);
+            default -> false;
+        };
+        if (!expectedItem) {
+            // Wait for the next menu to populate; never click an unrelated item.
+            deployMenuDelay = 5;
+            return;
+        }
         client.interactionManager.clickSlot(handler.syncId, slot, 0, SlotActionType.PICKUP, client.player);
         deployMenuStage++;
-        deployMenuDelay = 12;
+        deployMenuDelay = 15;
         if (deployMenuStage == 3) {
             deployMenuStage = -1;
             tell("Deploy selections sent. Following selected target: " + pkTarget + ".");
