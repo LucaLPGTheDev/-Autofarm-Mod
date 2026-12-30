@@ -240,7 +240,7 @@ public final class AutoFarmClient implements ClientModInitializer {
                 kkAttackCooldown = 0;
                 PlayerEntity nearbyTarget = findKkTarget(client);
                 // Treat the target as being at spawn if they are already close after our respawn.
-                if (nearbyTarget != null && client.player.squaredDistanceTo(nearbyTarget) <= 16.0 * 16.0) {
+                if (nearbyTarget != null && client.player.squaredDistanceTo(nearbyTarget) <= 29.5 * 29.5) {
                     client.player.networkHandler.sendChatCommand(
                             "msg TheLucaLPG Target In Spawn Stopped kk and Going Back Afk"
                     );
@@ -469,6 +469,7 @@ public final class AutoFarmClient implements ClientModInitializer {
         return client.world.getPlayers().stream()
                 .filter(candidate -> candidate != client.player)
                 .filter(candidate -> candidate.getGameProfile().name().equalsIgnoreCase(pkTarget))
+                .filter(candidate -> client.player.squaredDistanceTo(candidate) <= 200.0 * 200.0)
                 .findFirst().orElse(null);
     }
 
