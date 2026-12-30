@@ -27,7 +27,7 @@ public final class AutoFarmClient implements ClientModInitializer {
     );
     private static final Pattern REMOTE_ST = Pattern.compile("(?i)^!af\\s+st\\s+(.+)$");
     private static final Pattern PRIVATE_MESSAGE = Pattern.compile(
-            "^\\\\s*([A-Za-z0-9_]{1,16})\\\\s*[➜→»]\\\\s*([A-Za-z0-9_]{1,16})\\\\s*:\\\\s*(.*?)\\\\s*$"
+            "^\\s*([A-Za-z0-9_]{1,16})\\s*[➜→»]\\s*([A-Za-z0-9_]{1,16})\\s*:\\s*(.*?)\\s*$"
     );
     private static int mmkSettleTicks;
     private static final Pattern EXACT_COINS = Pattern.compile(
