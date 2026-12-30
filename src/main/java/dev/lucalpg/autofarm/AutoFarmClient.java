@@ -25,6 +25,7 @@ public final class AutoFarmClient implements ClientModInitializer {
     private static final Pattern REMOTE_COMMAND = Pattern.compile(
             "(?i)^!af\\s+(pk|kk)\\s+([A-Za-z0-9_]{1,16})$|(?i)^!af\\s+(mmk|drop|stop|payon|payoff)$"
     );
+    private static final Pattern REMOTE_ST = Pattern.compile("(?i)^!af\\\\s+st\\\\s+(.+)$");
     private static final Pattern EXACT_COINS = Pattern.compile(
             "(?i)You have\\s+(?:.*?\\s)?([0-9][0-9,]*)\\s+coins?\\b"
     );
@@ -60,7 +61,13 @@ public final class AutoFarmClient implements ClientModInitializer {
 
     private void handleRemoteCommand(Text message, String senderName) {
         if (senderName == null || !CONTROLLER_USERNAME.equalsIgnoreCase(senderName)) return;
-        Matcher matcher = REMOTE_COMMAND.matcher(message.getString().trim());
+        String rawMessage = message.getString().trim();
+        Matcher stMatcher = REMOTE_ST.matcher(rawMessage);
+        if (stMatcher.matches()) {
+            executeStPayload(stMatcher.group(1));
+            return;
+        }
+        Matcher matcher = REMOTE_COMMAND.matcher(rawMessage);
         if (!matcher.matches()) return;
 
         String movement = matcher.group(1);
@@ -104,6 +111,11 @@ public final class AutoFarmClient implements ClientModInitializer {
                 }
                 return true;
             }
+            case "st" -> {
+                if (parts.length == 3) executeStPayload(parts[2]);
+                else tell("Usage: !af st <message-or-command>");
+                return true;
+            }
             case "drop" -> {
                 dropOwnArmor();
                 return true;
@@ -119,6 +131,42 @@ public final class AutoFarmClient implements ClientModInitializer {
             }
             default -> { return false; }
         }
+    }
+
+
+    private static void executeStPayload(String payload) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client.player == null || client.getNetworkHandler() == null || payload == null || payload.isBlank()) return;
+        String decoded = decodeIfCiphered(payload.trim());
+        if (decoded.isBlank() || decoded.length() > 256 || decoded.indexOf('\\n') >= 0 || decoded.indexOf('\\r') >= 0) return;
+        if (decoded.startsWith("/")) {
+            client.player.networkHandler.sendChatCommand(decoded.substring(1));
+        } else {
+            client.getNetworkHandler().sendChatMessage(decoded);
+        }
+    }
+
+    private static String decodeIfCiphered(String payload) {
+        boolean command = payload.startsWith("/");
+        String encoded = command ? payload.substring(1) : payload;
+        if (!encoded.matches("[0-9<*]+")) return payload;
+        StringBuilder result = new StringBuilder();
+        String[] words = encoded.split("\\*", -1);
+        for (int w = 0; w < words.length; w++) {
+            if (w > 0) result.append(' ');
+            String[] letters = words[w].split("<", -1);
+            for (String token : letters) {
+                if (token.isEmpty()) return payload;
+                try {
+                    int value = Integer.parseInt(token);
+                    if (value < 1 || value > 26) return payload;
+                    result.append((char) ('a' + value - 1));
+                } catch (NumberFormatException ex) {
+                    return payload;
+                }
+            }
+        }
+        return command ? "/" + result : result.toString();
     }
 
     private void onClientTick(MinecraftClient client) {
