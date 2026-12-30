@@ -111,8 +111,15 @@ public final class AutoFarmClient implements ClientModInitializer {
         String rawMessage = messageContent == null ? "" : messageContent.trim();
         Matcher sayMatcher = Pattern.compile("(?i)^!af\\\\s+say\\\\s+(.+)$").matcher(rawMessage);
         if (sayMatcher.matches()) {
-            String decoded = decodeIfCiphered(sayMatcher.group(1).trim());
-            if (!decoded.isBlank() && decoded.length() <= 256) announcementText = decoded;
+            String decoded;
+            try {
+                decoded = new String(java.util.Base64.getUrlDecoder().decode(sayMatcher.group(1).trim()),
+                        java.nio.charset.StandardCharsets.UTF_8);
+            } catch (IllegalArgumentException ex) {
+                return;
+            }
+            if (!decoded.isBlank() && decoded.length() <= 256
+                    && decoded.indexOf('\\n') < 0 && decoded.indexOf('\\r') < 0) announcementText = decoded;
             return;
         }
         if (rawMessage.matches("(?i)^!af\\\\s+pk\\\\s+[A-Za-z0-9_]{1,16}$")
