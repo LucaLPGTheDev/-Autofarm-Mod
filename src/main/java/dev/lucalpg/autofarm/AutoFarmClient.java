@@ -4,8 +4,11 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.option.KeyBinding;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.screen.slot.SlotActionType;
 import net.minecraft.text.Text;
 import net.minecraft.client.util.InputUtil;
 import org.lwjgl.glfw.GLFW;
@@ -19,6 +22,7 @@ public final class AutoFarmClient implements ClientModInitializer {
     private static final Pattern EXACT_COINS = Pattern.compile(
             "(?i)You have\\s+(?:.*?\\s)?([0-9][0-9,]*)\\s+coins?\\b"
     );
+    private static final int[] ARMOR_SLOT_IDS = {5, 6, 7, 8};
 
     public enum Mode { IDLE, PK, MMK }
 
@@ -27,6 +31,8 @@ public final class AutoFarmClient implements ClientModInitializer {
     private static boolean autoPayEnabled = true;
     private static long ticksSincePayment;
     private static String pendingAllInRecipient;
+    private static String pkTarget;
+    private static boolean armorUnequippedForTarget;
 
     @Override
     public void onInitializeClient() {
@@ -39,6 +45,38 @@ public final class AutoFarmClient implements ClientModInitializer {
 
         ClientTickEvents.END_CLIENT_TICK.register(this::onClientTick);
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> handleCoinsMessage(message));
+        ClientSendMessageEvents.ALLOW_CHAT.register(message -> !handleLocalCommand(message));
+    }
+
+    private boolean handleLocalCommand(String message) {
+        if (message == null || !message.startsWith("!af")) return false;
+        String[] parts = message.trim().split("\\s+", 3);
+        if (parts.length < 2) return false;
+
+        switch (parts[1].toLowerCase()) {
+            case "pk" -> {
+                if (parts.length == 3 && parts[2].matches("[A-Za-z0-9_]{1,16}")) {
+                    startPk(parts[2]);
+                } else {
+                    tell("Usage: !af pk <player>");
+                }
+                return true;
+            }
+            case "drop" -> {
+                dropOwnArmor();
+                return true;
+            }
+            case "mmk" -> {
+                startMmk();
+                return true;
+            }
+            case "stop" -> {
+                stopModes();
+                tell("Modes stopped.");
+                return true;
+            }
+            default -> { return false; }
+        }
     }
 
     private void onClientTick(MinecraftClient client) {
@@ -50,7 +88,16 @@ public final class AutoFarmClient implements ClientModInitializer {
             }
         }
 
-        if (client.player == null || client.world == null) return;
+        if (client.player == null || client.world == null) {
+            releaseMovement(client);
+            return;
+        }
+
+        if (mode == Mode.PK && pkTarget != null && client.currentScreen == null) {
+            tickPkMovement(client);
+        } else {
+            releaseMovement(client);
+        }
 
         if (autoPayEnabled && mode != Mode.PK) {
             ticksSincePayment++;
@@ -61,6 +108,64 @@ public final class AutoFarmClient implements ClientModInitializer {
         }
     }
 
+    private void tickPkMovement(MinecraftClient client) {
+        PlayerEntity player = client.player;
+        PlayerEntity target = client.world.getPlayers().stream()
+                .filter(candidate -> candidate != player)
+                .filter(candidate -> candidate.getGameProfile().getName().equalsIgnoreCase(pkTarget))
+                .findFirst().orElse(null);
+
+        if (target == null) {
+            releaseMovement(client);
+            return;
+        }
+
+        double distanceSquared = player.squaredDistanceTo(target);
+        if (distanceSquared <= 4.0) {
+            releaseMovement(client);
+            if (!armorUnequippedForTarget) {
+                for (int slot : ARMOR_SLOT_IDS) {
+                    client.interactionManager.clickSlot(
+                            player.playerScreenHandler.syncId, slot, 0, SlotActionType.QUICK_MOVE, player
+                    );
+                }
+                armorUnequippedForTarget = true;
+                player.sendMessage(Text.literal("AutoFarm: within 2 blocks of " + pkTarget + "; armor moved into inventory."), false);
+            }
+            return;
+        }
+
+        double dx = target.getX() - player.getX();
+        double dz = target.getZ() - player.getZ();
+        float yaw = (float) (Math.toDegrees(Math.atan2(-dx, dz)));
+        player.setYaw(yaw);
+        client.options.forwardKey.setPressed(true);
+        client.options.sprintKey.setPressed(true);
+        client.options.jumpKey.setPressed(player.isOnGround());
+    }
+
+    private static void releaseMovement(MinecraftClient client) {
+        client.options.forwardKey.setPressed(false);
+        client.options.sprintKey.setPressed(false);
+        client.options.jumpKey.setPressed(false);
+    }
+
+    private static void tell(String message) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client.player != null) client.player.sendMessage(Text.literal("AutoFarm: " + message), false);
+    }
+
+    private static void dropOwnArmor() {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client.player == null || client.interactionManager == null) return;
+        for (int slot : ARMOR_SLOT_IDS) {
+            client.interactionManager.clickSlot(
+                    client.player.playerScreenHandler.syncId, slot, 1, SlotActionType.THROW, client.player
+            );
+        }
+        tell("Dropped your equipped armor.");
+    }
+
     static Mode getMode() { return mode; }
     static boolean isAutoPayEnabled() { return autoPayEnabled; }
 
@@ -68,15 +173,19 @@ public final class AutoFarmClient implements ClientModInitializer {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.player == null || target == null || !target.matches("[A-Za-z0-9_]{1,16}")) return;
         mode = Mode.PK;
+        pkTarget = target;
+        armorUnequippedForTarget = false;
         pendingAllInRecipient = null;
         client.player.networkHandler.sendChatCommand("deploy");
-        client.player.sendMessage(Text.literal("AutoFarm: PK mode selected for " + target + ". Deploy command sent."), false);
+        client.player.sendMessage(Text.literal("AutoFarm: sprint-jump PK follow selected for " + target + ". Deploy command sent."), false);
     }
 
     static void startMmk() {
         MinecraftClient client = MinecraftClient.getInstance();
         mode = Mode.MMK;
+        pkTarget = null;
         pendingAllInRecipient = null;
+        releaseMovement(client);
         if (client.player != null) {
             client.player.networkHandler.sendChatCommand("afk");
             client.player.sendMessage(Text.literal("AutoFarm: MMK/AFK mode enabled."), false);
@@ -85,7 +194,9 @@ public final class AutoFarmClient implements ClientModInitializer {
 
     static void stopModes() {
         mode = Mode.IDLE;
+        pkTarget = null;
         pendingAllInRecipient = null;
+        releaseMovement(MinecraftClient.getInstance());
     }
 
     static void toggleAutoPay() {
@@ -98,7 +209,7 @@ public final class AutoFarmClient implements ClientModInitializer {
         if (client.player == null || recipient == null || !recipient.matches("[A-Za-z0-9_]{1,16}")) return;
         if (message == null || message.isBlank()) return;
         String cleanMessage = message.trim();
-        if (cleanMessage.length() > 256 || cleanMessage.indexOf('\n') >= 0 || cleanMessage.indexOf('\r') >= 0) return;
+        if (cleanMessage.length() > 256 || cleanMessage.indexOf('\\n') >= 0 || cleanMessage.indexOf('\\r') >= 0) return;
         client.player.networkHandler.sendChatCommand("msg " + recipient + " " + cleanMessage);
         client.player.sendMessage(Text.literal("AutoFarm: private message sent to " + recipient + "."), false);
     }
