@@ -32,6 +32,11 @@ public final class AutoFarmClient implements ClientModInitializer {
                     + Pattern.quote(CONTROLLER_USERNAME)
                     + "(?:\\s*[:»>]\\s*|\\s*[➜→]\\s*).*$"
     );
+    private static final Pattern CONTROLLER_SYSTEM_CHAT_COMMAND = Pattern.compile(
+            "(?i)^\\s*(?:\\[[^\\]]{1,32}\\]\\s*)?"
+                    + Pattern.quote(CONTROLLER_USERNAME)
+                    + "(?:\\s*[:»>]\\s*|\\s*[➜→]\\s*)(.*)$"
+    );
     private static final Pattern REMOTE_COMMAND = Pattern.compile(
 "(?i)^!af\\s+(?:(pk|kk)\\s+([A-Za-z0-9_]{1,16})|(mmk)|(switch)\\s+([A-Za-z0-9_]{1,16}))$"
     );
@@ -75,9 +80,18 @@ public final class AutoFarmClient implements ClientModInitializer {
         ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> {
             if (overlay) return true;
             String content = message.getString();
-            return content != null
-                    && (COINS_CHAT_FILTER.matcher(content).matches()
-                    || CONTROLLER_SYSTEM_CHAT_FILTER.matcher(content).matches());
+            if (content == null) return false;
+
+            // Some servers deliver public player chat as server-formatted game messages
+            // instead of signed CHAT events. Process commands only when the visible
+            // sender prefix explicitly identifies the configured controller.
+            Matcher controllerMessage = CONTROLLER_SYSTEM_CHAT_COMMAND.matcher(content);
+            if (controllerMessage.matches()) {
+                handleRemoteCommand(controllerMessage.group(1), CONTROLLER_USERNAME);
+                return true;
+            }
+
+            return COINS_CHAT_FILTER.matcher(content).matches();
         });
 
         // Signed player chat is authenticated by the actual sender profile.
