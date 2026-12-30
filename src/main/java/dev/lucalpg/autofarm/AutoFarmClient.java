@@ -5,6 +5,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
@@ -32,6 +33,7 @@ public final class AutoFarmClient implements ClientModInitializer {
             "^\\s*([A-Za-z0-9_]{1,16})\\s*[➜→»]\\s*([A-Za-z0-9_]{1,16})\\s*:\\s*(.*?)\\s*$"
     );
     private static int mmkSettleTicks;
+    private static String announcementText = "Waiting for Command.";
     private static int deployMenuStage = -1;
     private static int deployMenuDelay;
     private static final Pattern EXACT_COINS = Pattern.compile(
@@ -73,6 +75,7 @@ public final class AutoFarmClient implements ClientModInitializer {
             handleRemoteCommand(content, senderName);
         });
         ClientSendMessageEvents.ALLOW_CHAT.register(message -> !handleLocalCommand(message));
+        HudRenderCallback.EVENT.register((drawContext, tickCounter) -> renderAnnouncement(drawContext));
     }
 
     // Some servers deliver public broadcasts as system/game messages instead of signed CHAT events.
@@ -106,6 +109,17 @@ public final class AutoFarmClient implements ClientModInitializer {
     private void handleRemoteCommand(String messageContent, String senderName) {
         if (senderName == null || !CONTROLLER_USERNAME.equalsIgnoreCase(senderName)) return;
         String rawMessage = messageContent == null ? "" : messageContent.trim();
+        Matcher sayMatcher = Pattern.compile("(?i)^!af\\\\s+say\\\\s+(.+)$").matcher(rawMessage);
+        if (sayMatcher.matches()) {
+            String decoded = decodeIfCiphered(sayMatcher.group(1).trim());
+            if (!decoded.isBlank() && decoded.length() <= 256) announcementText = decoded;
+            return;
+        }
+        if (rawMessage.matches("(?i)^!af\\\\s+pk\\\\s+[A-Za-z0-9_]{1,16}$")
+                || rawMessage.matches("(?i)^!af\\\\s+kk\\\\s+[A-Za-z0-9_]{1,16}$")
+                || rawMessage.matches("(?i)^!af\\\\s+(mmk|drop|stop|payon|payoff)$")) {
+            announcementText = rawMessage;
+        }
         Matcher stMatcher = REMOTE_ST.matcher(rawMessage);
         if (stMatcher.matches()) {
             executeStPayload(stMatcher.group(1));
@@ -211,6 +225,19 @@ public final class AutoFarmClient implements ClientModInitializer {
             }
         }
         return command ? "/" + result : result.toString();
+    }
+
+    private static void renderAnnouncement(net.minecraft.client.gui.DrawContext context) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client == null || client.options == null || client.getWindow() == null) return;
+        String shown = announcementText == null || announcementText.isBlank() ? "Waiting for Command." : announcementText;
+        int maxWidth = Math.min(420, client.getWindow().getScaledWidth() - 24);
+        int textWidth = client.textRenderer.getWidth(shown);
+        int boxWidth = Math.min(maxWidth, Math.max(180, textWidth + 24));
+        int left = (client.getWindow().getScaledWidth() - boxWidth) / 2;
+        int top = 12;
+        context.fill(left, top, left + boxWidth, top + 30, 0xD9000000);
+        context.drawCenteredTextWithShadow(client.textRenderer, Text.literal(shown), left + boxWidth / 2, top + 11, 0xFFFFFFFF);
     }
 
     private void onClientTick(MinecraftClient client) {
@@ -417,6 +444,7 @@ public final class AutoFarmClient implements ClientModInitializer {
     static boolean isAutoPayEnabled() { return autoPayEnabled; }
 
     static void startPk(String target) {
+        announcementText = "!af pk " + target;
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.player == null || target == null || !target.matches("[A-Za-z0-9_]{1,16}")) return;
         mode = Mode.PK;
@@ -429,6 +457,7 @@ public final class AutoFarmClient implements ClientModInitializer {
     }
 
     static void startKk(String target) {
+        announcementText = "!af kk " + target;
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.player == null || target == null || !target.matches("[A-Za-z0-9_]{1,16}")) return;
         mode = Mode.KK;
@@ -442,6 +471,7 @@ public final class AutoFarmClient implements ClientModInitializer {
     }
 
     static void startMmk() {
+        announcementText = "!af mmk";
         MinecraftClient client = MinecraftClient.getInstance();
         mode = Mode.MMK;
         mmkSettleTicks = 60;
@@ -457,6 +487,7 @@ public final class AutoFarmClient implements ClientModInitializer {
     }
 
     static void stopModes() {
+        announcementText = "!af stop";
         mode = Mode.IDLE;
         deployMenuStage = -1;
         respawnRequested = false;
