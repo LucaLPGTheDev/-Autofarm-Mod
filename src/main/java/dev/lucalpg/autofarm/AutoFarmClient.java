@@ -297,7 +297,9 @@ public final class AutoFarmClient implements ClientModInitializer {
 
         if (mode == Mode.KK && kkPotionStage >= 0) {
             tickKkPotions(client);
-        } else if ((mode == Mode.PK || mode == Mode.KK) && pkTarget != null && client.currentScreen == null) {
+        } else if ((mode == Mode.PK || mode == Mode.KK) && pkTarget != null
+                && (client.currentScreen == null
+                || client.currentScreen instanceof net.minecraft.client.gui.screen.GameMenuScreen)) {
             if (mode == Mode.PK) tickPkMovement(client);
             else tickKkMovement(client);
         } else {
