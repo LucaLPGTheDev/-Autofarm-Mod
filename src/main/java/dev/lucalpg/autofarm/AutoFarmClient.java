@@ -157,6 +157,21 @@ public final class AutoFarmClient implements ClientModInitializer {
                 }
                 return true;
             }
+            case "lok" -> {
+                if (parts.length == 3) {
+                    String[] messageParts = parts[2].trim().split("\\s+", 2);
+                    if (messageParts.length == 2
+                            && messageParts[0].matches("[A-Za-z0-9_]{1,16}")
+                            && !messageParts[1].isBlank()) {
+                        sendPrivateMessage(messageParts[0], messageParts[1]);
+                    } else {
+                        tell("Usage: !af lok <user> <msg>");
+                    }
+                } else {
+                    tell("Usage: !af lok <user> <msg>");
+                }
+                return true;
+            }
             case "drop" -> {
                 dropOwnArmor();
                 return true;
