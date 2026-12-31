@@ -40,7 +40,7 @@ public final class AutoFarmClient implements ClientModInitializer {
                     + "(?:\\s*[:»>]\\s*|\\s*[➜→]\\s*)(.*)$"
     );
     private static final Pattern REMOTE_COMMAND = Pattern.compile(
-            "(?i)^!af\\\\s+(?:(pk|kk)\\\\s+([A-Za-z0-9_]{1,16})|(mmk)|(switch)\\\\s+([A-Za-z0-9_]{1,16})|(stop))$"
+            "(?i)^!af\\s+(?:(pk|kk)\\s+([A-Za-z0-9_]{1,16})|(mmk)|(switch)\\s+([A-Za-z0-9_]{1,16})|(stop))$"
     );
     private static final Pattern PRIVATE_MESSAGE = Pattern.compile(
             "^\\s*([A-Za-z0-9_]{1,16})\\s*[➜→»]\\s*([A-Za-z0-9_]{1,16})\\s*:\\s*(.*?)\\s*$"
@@ -134,7 +134,7 @@ public final class AutoFarmClient implements ClientModInitializer {
             setPaymentRecipient(newRecipient);
         } else if (stopCommand != null) {
             stopModes();
-            tell("All modes stopped by controller.");
+            tell("PK/KK stop command received; MMK is unaffected.");
         }
     }
 
@@ -197,7 +197,7 @@ public final class AutoFarmClient implements ClientModInitializer {
             }
             case "stop" -> {
                 stopModes();
-                tell("Modes stopped.");
+                tell("PK/KK stopped; MMK is unaffected.");
                 return true;
             }
             default -> { return false; }
@@ -722,6 +722,7 @@ public final class AutoFarmClient implements ClientModInitializer {
     }
 
     static void stopModes() {
+        if (mode != Mode.PK && mode != Mode.KK) return;
         mode = Mode.IDLE;
         deployMenuStage = -1;
         respawnRequested = false;
