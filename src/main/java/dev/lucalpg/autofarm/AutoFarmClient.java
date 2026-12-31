@@ -51,7 +51,7 @@ public final class AutoFarmClient implements ClientModInitializer {
     private static int deployPreviousSyncId = -1;
     private static String deployPreviousTitle = "";
     private static final Pattern EXACT_COINS = Pattern.compile(
-            "(?i)You have\\s+(?:.*?\\s)?([0-9][0-9,]*)\\s+coins?\\b"
+            "(?i)\\bYou have\\s+([0-9][0-9,]*(?:\\.[0-9])?k?)\\s+coins?\\b"
     );
     private static final int[] ARMOR_SLOT_IDS = {5, 6, 7, 8};
 
@@ -61,6 +61,9 @@ public final class AutoFarmClient implements ClientModInitializer {
     private static boolean autoPayEnabled = true;
     private static long ticksSincePayment;
     private static String pendingAllInRecipient;
+    private static String lastAllInAmount;
+    private static int allInRecheckTicks;
+    private static int allInChecks;
     private static String pkTarget;
     private static boolean armorUnequippedForTarget;
     private static int kkAttackCooldown;
@@ -89,7 +92,11 @@ public final class AutoFarmClient implements ClientModInitializer {
                 return true;
             }
 
-            return COINS_CHAT_FILTER.matcher(content).matches();
+            if (COINS_CHAT_FILTER.matcher(content).matches()) {
+                handleCoinsMessage(message);
+                return false;
+            }
+            return true;
         });
 
         // Signed player chat is authenticated by the actual sender profile.
@@ -128,6 +135,10 @@ public final class AutoFarmClient implements ClientModInitializer {
         if (message == null || !message.startsWith("!af")) return false;
         String[] parts = message.trim().split("\\s+", 3);
         if (parts.length < 2) return false;
+        if (message.trim().equalsIgnoreCase("!af all in")) {
+            requestAllIn("TheLucaLPG");
+            return true;
+        }
 
         switch (parts[1].toLowerCase()) {
             case "pk" -> {
@@ -223,6 +234,11 @@ public final class AutoFarmClient implements ClientModInitializer {
             return;
         }
         tickDeployMenu(client);
+
+        if (allInRecheckTicks > 0 && --allInRecheckTicks == 0
+                && pendingAllInRecipient != null && client.getNetworkHandler() != null) {
+            client.getNetworkHandler().sendChatCommand("coins");
+        }
 
         if (mmkSettleTicks > 0) {
             mmkSettleTicks--;
@@ -484,9 +500,9 @@ public final class AutoFarmClient implements ClientModInitializer {
 
         if (target.isDead() || target.getHealth() <= 0.0F) {
             releaseMovement(client);
-            if (!kkPaymentSent && player.networkHandler != null) {
+            if (!kkPaymentSent && client.getNetworkHandler() != null) {
                 kkPaymentSent = true;
-                player.networkHandler.sendChatCommand("pay TheLucaLPG 15");
+                client.getNetworkHandler().sendChatCommand("pay TheLucaLPG 15");
                 tell("Target defeated. Sent /pay TheLucaLPG 15.");
                 mode = Mode.IDLE;
                 pkTarget = null;
@@ -622,10 +638,14 @@ public final class AutoFarmClient implements ClientModInitializer {
 
     static void requestAllIn(String recipient) {
         MinecraftClient client = MinecraftClient.getInstance();
-        if (client.player == null || recipient == null || !recipient.matches("[A-Za-z0-9_]{1,16}")) return;
+        if (client.player == null || client.getNetworkHandler() == null
+                || recipient == null || !recipient.matches("[A-Za-z0-9_]{1,16}")) return;
         pendingAllInRecipient = recipient;
-        client.player.networkHandler.sendChatCommand("coins");
-        client.player.sendMessage(Text.literal("AutoFarm: checking /coins. Abbreviated balances are rejected; no payment is sent unless an exact amount is shown."), false);
+        lastAllInAmount = null;
+        allInRecheckTicks = 0;
+        allInChecks = 0;
+        client.getNetworkHandler().sendChatCommand("coins");
+        client.player.sendMessage(Text.literal("AutoFarm: checking /coins and transferring the displayed balance to " + recipient + "."), false);
     }
 
     private void handleCoinsMessage(Text message) {
@@ -633,14 +653,36 @@ public final class AutoFarmClient implements ClientModInitializer {
         Matcher matcher = EXACT_COINS.matcher(message.getString());
         if (!matcher.find()) return;
 
-        String amount = matcher.group(1).replace(",", "");
-        String recipient = pendingAllInRecipient;
-        pendingAllInRecipient = null;
+        String amount = matcher.group(1);
+        String numeric = amount.replace(",", "").replaceAll("(?i)k$", "");
+        if (numeric.matches("0+(?:\\.0)?")) {
+            pendingAllInRecipient = null;
+            lastAllInAmount = null;
+            allInRecheckTicks = 0;
+            return;
+        }
+
+        if (!amount.matches("[0-9][0-9,]*(?:\\.[0-9])?k?")) return;
+        if (amount.equalsIgnoreCase(lastAllInAmount)) {
+            tell("All-in stopped because /coins returned the same balance again; avoiding a duplicate payment.");
+            pendingAllInRecipient = null;
+            allInRecheckTicks = 0;
+            return;
+        }
 
         MinecraftClient client = MinecraftClient.getInstance();
-        if (client.player != null && amount.matches("[0-9]+") && !amount.equals("0")) {
-            client.player.networkHandler.sendChatCommand("pay " + recipient + " " + amount);
-            client.player.sendMessage(Text.literal("AutoFarm: sent the exact displayed balance to " + recipient + "."), false);
+        if (client.getNetworkHandler() == null || client.player == null) return;
+        lastAllInAmount = amount;
+        allInChecks++;
+        client.getNetworkHandler().sendChatCommand("pay " + pendingAllInRecipient + " " + amount);
+        tell("Sent /pay " + pendingAllInRecipient + " " + amount + ". Checking the remaining balance next.");
+
+        if (allInChecks >= 10) {
+            pendingAllInRecipient = null;
+            allInRecheckTicks = 0;
+            tell("All-in stopped after 10 checks as a safety limit.");
+        } else {
+            allInRecheckTicks = 20;
         }
     }
 }
