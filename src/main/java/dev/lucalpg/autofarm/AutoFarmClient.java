@@ -377,7 +377,7 @@ public final class AutoFarmClient implements ClientModInitializer {
 
         var stack = handler.slots.get(slot).getStack();
         boolean expectedItem = switch (deployMenuStage) {
-            case 0 -> stack.isOf(Items.DIAMOND_SWORD);
+            case 0 -> stack.isOf(Items.NETHERITE_SWORD);
             case 1 -> stack.isOf(Items.LIME_STAINED_GLASS_PANE);
             case 2 -> stack.isOf(Items.BARRIER);
             default -> false;
@@ -385,7 +385,7 @@ public final class AutoFarmClient implements ClientModInitializer {
 
         if (!expectedItem) {
             if (++deployMenuWaitTicks > 200) {
-                abortDeploySequence("expected " + (deployMenuStage == 0 ? "diamond sword"
+                abortDeploySequence("expected " + (deployMenuStage == 0 ? "netherite sword"
                         : deployMenuStage == 1 ? "light-green glass pane" : "barrier")
                         + " was not found in slot " + slot);
             }
