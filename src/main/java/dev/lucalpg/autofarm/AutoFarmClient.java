@@ -30,12 +30,12 @@ public final class AutoFarmClient implements ClientModInitializer {
             "(?i)^\\s*COINS\\s*[»>]\\s*You have\\b.*\\bcoins?\\s*\\.?\\s*$"
     );
     private static final java.util.Set<String> PK_AUTHORIZED_SENDERS = java.util.Set.of(
-            "maybealzheimer99",
-            "PrinceZamskid293",
-            "TimothySiena545",
+            "feliznavided2321",
+            "minuetechkids823",
             "maybeprincezam23",
-            "minutechkids823",
-            "feliznavideja321"
+            "TimothySigma545",
+            "Princezamskid293",
+            "maybealzheimer93"
     );
     private static final Pattern CONTROLLER_SYSTEM_CHAT_COMMAND = Pattern.compile(
             "(?i)^\\s*(?:\\[[^\\]]{1,32}\\]\\s*)?"
