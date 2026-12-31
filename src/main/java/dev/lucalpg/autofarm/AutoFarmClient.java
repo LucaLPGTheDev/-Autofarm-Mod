@@ -474,6 +474,18 @@ public final class AutoFarmClient implements ClientModInitializer {
         client.interactionManager.clickSlot(handler.syncId, slot, 0, SlotActionType.PICKUP, client.player);
         deployMenuStage++;
         deployMenuDelay = 2;
+
+        // The Barrier is the final deploy-menu action. Send its click first, then
+        // close the client-side handled screen immediately so a stale server GUI
+        // cannot trap the player on the Barrier page after respawn.
+        if (deployMenuStage == 3) {
+            client.setScreen(null);
+            deployMenuStage = -1;
+            deployMenuWaitTicks = 0;
+            deployClickAttempts = 0;
+            tell("Deploy Barrier clicked; closing the menu and starting " + mode + ".");
+            if (mode == Mode.KK) beginKkPotions(client);
+        }
     }
 
     private static void abortDeploySequence(String reason) {
