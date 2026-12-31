@@ -40,7 +40,7 @@ public final class AutoFarmClient implements ClientModInitializer {
                     + "(?:\\s*[:»>]\\s*|\\s*[➜→]\\s*)(.*)$"
     );
     private static final Pattern REMOTE_COMMAND = Pattern.compile(
-"(?i)^!af\\s+(?:(pk|kk)\\s+([A-Za-z0-9_]{1,16})|(mmk)|(switch)\\s+([A-Za-z0-9_]{1,16}))$"
+            "(?i)^!af\\\\s+(?:(pk|kk)\\\\s+([A-Za-z0-9_]{1,16})|(mmk)|(switch)\\\\s+([A-Za-z0-9_]{1,16})|(stop))$"
     );
     private static final Pattern PRIVATE_MESSAGE = Pattern.compile(
             "^\\s*([A-Za-z0-9_]{1,16})\\s*[➜→»]\\s*([A-Za-z0-9_]{1,16})\\s*:\\s*(.*?)\\s*$"
@@ -124,6 +124,7 @@ public final class AutoFarmClient implements ClientModInitializer {
         String simple = matcher.group(3);
         String switchCommand = matcher.group(4);
         String newRecipient = matcher.group(5);
+        String stopCommand = matcher.group(6);
         if (movement != null) {
             if ("pk".equalsIgnoreCase(movement)) startPk(target);
             else startKk(target);
@@ -131,6 +132,9 @@ public final class AutoFarmClient implements ClientModInitializer {
             startMmk();
         } else if (switchCommand != null) {
             setPaymentRecipient(newRecipient);
+        } else if (stopCommand != null) {
+            stopModes();
+            tell("All modes stopped by controller.");
         }
     }
 
@@ -723,6 +727,14 @@ public final class AutoFarmClient implements ClientModInitializer {
         respawnRequested = false;
         pkTarget = null;
         kkAttackCooldown = 0;
+        kkPotionStage = -1;
+        kkPotionWaitTicks = 0;
+        kkRestorePitch = false;
+        kkPaymentSent = false;
+        armorUnequippedForTarget = false;
+        mmkSettleTicks = 0;
+        allInRecheckTicks = 0;
+        allInChecks = 0;
         lowerKkShield(MinecraftClient.getInstance());
         pendingAllInRecipient = null;
         releaseMovement(MinecraftClient.getInstance());
