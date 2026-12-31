@@ -338,30 +338,41 @@ public final class AutoFarmClient implements ClientModInitializer {
         }
 
         if (deployMenuStage == 3) {
-            boolean menuChanged = !(client.currentScreen instanceof HandledScreen<?>);
+            boolean menuChanged = !(client.currentScreen instanceof HandledScreen<?> screen);
+            int barrierSlot = -1;
             if (client.currentScreen instanceof HandledScreen<?> screen) {
                 String title = screen.getTitle().getString();
                 int syncId = client.player.currentScreenHandler.syncId;
                 menuChanged = syncId != deployPreviousSyncId || !title.equals(deployPreviousTitle);
+                // Locate the barrier by item, rather than assuming the server always
+                // leaves the final button in slot 15.
+                for (int i = 0; i < client.player.currentScreenHandler.slots.size(); i++) {
+                    if (client.player.currentScreenHandler.slots.get(i).getStack().isOf(Items.BARRIER)) {
+                        barrierSlot = i;
+                        break;
+                    }
+                }
+                // The server may keep the same menu open after accepting the final
+                // button. If the barrier has disappeared, treat the selection as done.
+                if (barrierSlot < 0) menuChanged = true;
             }
             if (menuChanged) {
                 deployMenuStage = -1;
                 deployMenuWaitTicks = 0;
+                deployClickAttempts = 0;
                 tell("Deploy sequence confirmed. Starting " + mode + " for " + pkTarget + ".");
                 if (mode == Mode.KK) beginKkPotions(client);
                 return;
             }
             deployMenuWaitTicks++;
-            if (deployMenuWaitTicks % 10 == 0 && deployClickAttempts < 50
-                    && client.player.currentScreenHandler.slots.size() > 15
-                    && client.player.currentScreenHandler.slots.get(15).getStack().isOf(Items.BARRIER)) {
+            if (deployMenuWaitTicks % 10 == 0 && deployClickAttempts < 50 && barrierSlot >= 0) {
                 client.interactionManager.clickSlot(
-                        client.player.currentScreenHandler.syncId, 15, 0, SlotActionType.PICKUP, client.player
+                        client.player.currentScreenHandler.syncId, barrierSlot, 0, SlotActionType.PICKUP, client.player
                 );
                 deployClickAttempts++;
             }
             if (deployMenuWaitTicks > 600) {
-                abortDeploySequence("final selection was not confirmed after 50 click attempts");
+                abortDeploySequence("final barrier selection was not accepted after 50 click attempts");
             }
             return;
         }
