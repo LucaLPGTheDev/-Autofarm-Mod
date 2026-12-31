@@ -73,6 +73,7 @@ public final class AutoFarmClient implements ClientModInitializer {
     private static boolean armorUnequippedForTarget;
     private static int kkAttackCooldown;
     private static boolean respawnRequested;
+    private static int respawnDeployDelayTicks;
     private static int kkPotionStage = -1;
     private static int kkPotionWaitTicks;
     private static float kkSavedPitch;
@@ -265,10 +266,43 @@ public final class AutoFarmClient implements ClientModInitializer {
             releaseMovement(client);
             if (!respawnRequested && client.currentScreen instanceof net.minecraft.client.gui.screen.DeathScreen) {
                 respawnRequested = true;
+                respawnDeployDelayTicks = 0;
                 client.player.requestRespawn();
             }
             return;
         }
+        // Wait three full seconds after the player becomes alive before opening /deploy.
+        // This gives the respawn screen and server-side player state time to settle.
+        if (respawnRequested) {
+            respawnDeployDelayTicks++;
+            if (respawnDeployDelayTicks < 60) {
+                releaseMovement(client);
+                return;
+            }
+            respawnRequested = false;
+            respawnDeployDelayTicks = 0;
+            if (mode == Mode.MMK) {
+                client.player.networkHandler.sendChatCommand("afk");
+                return;
+            } else if (mode == Mode.KK) {
+                armorUnequippedForTarget = false;
+                kkAttackCooldown = 0;
+                PlayerEntity nearbyTarget = findKkTarget(client);
+                if (nearbyTarget != null && client.player.squaredDistanceTo(nearbyTarget) <= 29.5 * 29.5) {
+                    client.player.networkHandler.sendChatCommand(
+                            "msg TheLucaLPG Target In Spawn Stopped kk and Going Back Afk"
+                    );
+                    startMmk();
+                    return;
+                } else {
+                    beginDeploySequence(client);
+                }
+            } else if (mode == Mode.PK) {
+                armorUnequippedForTarget = false;
+                beginDeploySequence(client);
+            }
+        }
+
         tickDeployMenu(client);
 
         if (allInRecheckTicks > 0 && --allInRecheckTicks == 0
@@ -280,29 +314,6 @@ public final class AutoFarmClient implements ClientModInitializer {
             mmkSettleTicks--;
             if (mmkSettleTicks == 0) {
                 tell("AFK command has had 3 seconds to complete.");
-            }
-        }
-
-        if (respawnRequested) {
-            respawnRequested = false;
-            if (mode == Mode.MMK) {
-                client.player.networkHandler.sendChatCommand("afk");
-            } else if (mode == Mode.KK) {
-                armorUnequippedForTarget = false;
-                kkAttackCooldown = 0;
-                PlayerEntity nearbyTarget = findKkTarget(client);
-                // Treat the target as being at spawn if they are already close after our respawn.
-                if (nearbyTarget != null && client.player.squaredDistanceTo(nearbyTarget) <= 29.5 * 29.5) {
-                    client.player.networkHandler.sendChatCommand(
-                            "msg TheLucaLPG Target In Spawn Stopped kk and Going Back Afk"
-                    );
-                    startMmk();
-                } else {
-                    beginDeploySequence(client);
-                }
-            } else if (mode == Mode.PK) {
-                armorUnequippedForTarget = false;
-                beginDeploySequence(client);
             }
         }
 
@@ -772,6 +783,7 @@ public final class AutoFarmClient implements ClientModInitializer {
         mode = Mode.MMK;
         mmkSettleTicks = 60;
         respawnRequested = false;
+        respawnDeployDelayTicks = 0;
         pkTarget = null;
         kkAttackCooldown = 0;
         kkPotionStage = -1;
