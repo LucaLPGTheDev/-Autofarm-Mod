@@ -7,6 +7,7 @@ import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
 import net.minecraft.item.Items;
+import net.minecraft.item.AxeItem;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.PotionContentsComponent;
 import net.minecraft.entity.effect.StatusEffect;
@@ -73,6 +74,8 @@ public final class AutoFarmClient implements ClientModInitializer {
     private static float kkSavedPitch;
     private static boolean kkRestorePitch;
     private static boolean kkPaymentSent;
+    private static boolean kkShieldRaised;
+    private static int kkPreviousSlot = -1;
 
     @Override
     public void onInitializeClient() {
@@ -368,7 +371,7 @@ public final class AutoFarmClient implements ClientModInitializer {
 
         var stack = handler.slots.get(slot).getStack();
         boolean expectedItem = switch (deployMenuStage) {
-            case 0 -> stack.isOf(Items.NETHERITE_SWORD);
+            case 0 -> stack.isOf(Items.DIAMOND_SWORD);
             case 1 -> stack.isOf(Items.LIME_STAINED_GLASS_PANE);
             case 2 -> stack.isOf(Items.BARRIER);
             default -> false;
@@ -455,7 +458,8 @@ public final class AutoFarmClient implements ClientModInitializer {
             if (kkRestorePitch) client.player.setPitch(kkSavedPitch);
             kkRestorePitch = false;
             kkPotionStage = -1;
-            tell("Potion sequence complete. Starting target tracking.");
+            selectKkSword(client);
+            tell("Potion sequence complete. Diamond Sword selected; starting target tracking.");
             return;
         }
 
@@ -508,6 +512,23 @@ public final class AutoFarmClient implements ClientModInitializer {
         PlayerEntity player = client.player;
         PlayerEntity target = findKkTarget(client);
 
+        // Defend against nearby airborne mace users and TNT minecarts, regardless of target.
+        boolean nearbyMaceThreat = client.world.getPlayers().stream()
+                .filter(candidate -> candidate != player)
+                .filter(candidate -> player.squaredDistanceTo(candidate) <= 8.0 * 8.0)
+                .anyMatch(candidate -> !candidate.isOnGround()
+                        && (candidate.getMainHandStack().isOf(Items.MACE)
+                        || candidate.getOffHandStack().isOf(Items.MACE)));
+        boolean nearbyTntMinecart = !client.world.getEntitiesByClass(
+                net.minecraft.entity.Entity.class,
+                player.getBoundingBox().expand(5.0),
+                entity -> entity.getType() == net.minecraft.entity.EntityType.TNT_MINECART
+        ).isEmpty();
+        boolean defensiveThreat = nearbyMaceThreat || nearbyTntMinecart;
+
+        if (defensiveThreat) raiseKkShield(client);
+        else lowerKkShield(client);
+
         if (target == null) {
             releaseMovement(client);
             return;
@@ -515,6 +536,7 @@ public final class AutoFarmClient implements ClientModInitializer {
 
         if (target.isDead() || target.getHealth() <= 0.0F) {
             releaseMovement(client);
+            lowerKkShield(client);
             if (!kkPaymentSent && client.getNetworkHandler() != null) {
                 kkPaymentSent = true;
                 client.getNetworkHandler().sendChatCommand("pay TheLucaLPG 15");
@@ -533,18 +555,92 @@ public final class AutoFarmClient implements ClientModInitializer {
         player.setYaw((float) Math.toDegrees(Math.atan2(-dx, dz)));
         player.setPitch((float) -Math.toDegrees(Math.atan2(dy, horizontalDistance)));
 
+        if (defensiveThreat) {
+            if (distanceSquared > 3.0 * 3.0) {
+                client.options.forwardKey.setPressed(true);
+                client.options.sprintKey.setPressed(false);
+                client.options.jumpKey.setPressed(false);
+            } else {
+                client.options.forwardKey.setPressed(false);
+                client.options.sprintKey.setPressed(false);
+                client.options.jumpKey.setPressed(false);
+            }
+            return;
+        }
+
+        if (target.isBlocking()) selectKkAxe(client);
+        else selectKkSword(client);
+
         if (distanceSquared > 3.0 * 3.0) {
             client.options.forwardKey.setPressed(true);
             client.options.sprintKey.setPressed(true);
             client.options.jumpKey.setPressed(player.isOnGround());
-        } else {
-            releaseMovement(client);
-            if (kkAttackCooldown == 0 && client.interactionManager != null) {
-                client.interactionManager.attackEntity(player, target);
-                player.swingHand(Hand.MAIN_HAND);
-                kkAttackCooldown = 10;
-            }
+            return;
         }
+
+        client.options.forwardKey.setPressed(false);
+        client.options.sprintKey.setPressed(false);
+
+        // Jump repeatedly and attack during descent to attempt critical hits instead of sweeps.
+        if (player.isOnGround()) {
+            client.options.jumpKey.setPressed(true);
+            return;
+        }
+
+        client.options.jumpKey.setPressed(false);
+        if (player.getVelocity().y < -0.02 && kkAttackCooldown == 0
+                && client.interactionManager != null) {
+            client.interactionManager.attackEntity(player, target);
+            player.swingHand(Hand.MAIN_HAND);
+            kkAttackCooldown = 10;
+        }
+    }
+
+    private static int findKkHotbarSlot(MinecraftClient client,
+            java.util.function.Predicate<net.minecraft.item.ItemStack> test) {
+        if (client.player == null) return -1;
+        for (int slot = 0; slot < 9; slot++) {
+            if (test.test(client.player.getInventory().getStack(slot))) return slot;
+        }
+        return -1;
+    }
+
+    private static void selectKkSword(MinecraftClient client) {
+        int slot = findKkHotbarSlot(client, stack -> stack.isOf(Items.DIAMOND_SWORD));
+        if (slot >= 0 && client.player != null && !kkShieldRaised) {
+            client.player.getInventory().setSelectedSlot(slot);
+        }
+    }
+
+    private static void selectKkAxe(MinecraftClient client) {
+        int slot = findKkHotbarSlot(client, stack -> stack.getItem() instanceof AxeItem);
+        if (slot >= 0 && client.player != null && !kkShieldRaised) {
+            client.player.getInventory().setSelectedSlot(slot);
+        } else if (slot < 0) {
+            selectKkSword(client);
+        }
+    }
+
+    private static void raiseKkShield(MinecraftClient client) {
+        if (client.player == null) return;
+        if (!kkShieldRaised) {
+            kkPreviousSlot = client.player.getInventory().getSelectedSlot();
+            int shieldSlot = findKkHotbarSlot(client, stack -> stack.isOf(Items.SHIELD));
+            if (shieldSlot >= 0) client.player.getInventory().setSelectedSlot(shieldSlot);
+            else if (!client.player.getOffHandStack().isOf(Items.SHIELD)) return;
+            kkShieldRaised = true;
+        }
+        client.options.useKey.setPressed(true);
+    }
+
+    private static void lowerKkShield(MinecraftClient client) {
+        if (!kkShieldRaised) return;
+        client.options.useKey.setPressed(false);
+        if (client.player != null && kkPreviousSlot >= 0 && kkPreviousSlot < 9) {
+            client.player.getInventory().setSelectedSlot(kkPreviousSlot);
+        }
+        kkPreviousSlot = -1;
+        kkShieldRaised = false;
     }
 
     private static void releaseMovement(MinecraftClient client) {
@@ -595,6 +691,8 @@ public final class AutoFarmClient implements ClientModInitializer {
         kkAttackCooldown = 0;
         kkPotionStage = -1;
         kkPaymentSent = false;
+        kkShieldRaised = false;
+        kkPreviousSlot = -1;
         beginDeploySequence(client);
         client.player.sendMessage(Text.literal("AutoFarm: KK target set to " + target + ". Opening deploy menus."), false);
     }
@@ -622,6 +720,7 @@ public final class AutoFarmClient implements ClientModInitializer {
         respawnRequested = false;
         pkTarget = null;
         kkAttackCooldown = 0;
+        lowerKkShield(MinecraftClient.getInstance());
         pendingAllInRecipient = null;
         releaseMovement(MinecraftClient.getInstance());
     }
