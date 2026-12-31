@@ -238,12 +238,14 @@ public final class AutoFarmClient implements ClientModInitializer {
 
     private void onClientTick(MinecraftClient client) {
         if (client.player == null || client.world == null) {
+            lowerKkShield(client);
             releaseMovement(client);
             return;
         }
 
         // Keep the selected mode through death. Request respawn once, then restart its server command.
         if (client.player.isDead() || client.player.getHealth() <= 0.0F) {
+            lowerKkShield(client);
             releaseMovement(client);
             if (!respawnRequested && client.currentScreen instanceof net.minecraft.client.gui.screen.DeathScreen) {
                 respawnRequested = true;
@@ -379,7 +381,7 @@ public final class AutoFarmClient implements ClientModInitializer {
 
         if (!expectedItem) {
             if (++deployMenuWaitTicks > 200) {
-                abortDeploySequence("expected " + (deployMenuStage == 0 ? "netherite sword"
+                abortDeploySequence("expected " + (deployMenuStage == 0 ? "diamond sword"
                         : deployMenuStage == 1 ? "light-green glass pane" : "barrier")
                         + " was not found in slot " + slot);
             }
@@ -707,6 +709,7 @@ public final class AutoFarmClient implements ClientModInitializer {
         kkPotionStage = -1;
         kkPaymentSent = false;
         pendingAllInRecipient = null;
+        lowerKkShield(client);
         releaseMovement(client);
         if (client.player != null) {
             client.player.networkHandler.sendChatCommand("afk");
