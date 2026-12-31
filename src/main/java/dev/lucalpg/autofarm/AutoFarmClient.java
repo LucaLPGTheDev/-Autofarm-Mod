@@ -49,6 +49,7 @@ public final class AutoFarmClient implements ClientModInitializer {
     private static int deployMenuStage = -1;
     private static int deployMenuDelay;
     private static int deployMenuWaitTicks;
+    private static int deployClickAttempts;
     private static int deployPreviousSyncId = -1;
     private static String deployPreviousTitle = "";
     private static final Pattern EXACT_COINS = Pattern.compile(
@@ -318,6 +319,7 @@ public final class AutoFarmClient implements ClientModInitializer {
         deployMenuStage = 0;
         deployMenuDelay = 0;
         deployMenuWaitTicks = 0;
+        deployClickAttempts = 0;
         deployPreviousSyncId = -1;
         deployPreviousTitle = "";
         client.player.networkHandler.sendChatCommand("deploy");
@@ -347,8 +349,17 @@ public final class AutoFarmClient implements ClientModInitializer {
                 if (mode == Mode.KK) beginKkPotions(client);
                 return;
             }
-            if (++deployMenuWaitTicks > 100) {
-                abortDeploySequence("final selection was not confirmed by the server");
+            deployMenuWaitTicks++;
+            if (deployMenuWaitTicks % 10 == 0 && deployClickAttempts < 50
+                    && client.player.currentScreenHandler.slots.size() > 15
+                    && client.player.currentScreenHandler.slots.get(15).getStack().isOf(Items.BARRIER)) {
+                client.interactionManager.clickSlot(
+                        client.player.currentScreenHandler.syncId, 15, 0, SlotActionType.PICKUP, client.player
+                );
+                deployClickAttempts++;
+            }
+            if (deployMenuWaitTicks > 600) {
+                abortDeploySequence("final selection was not confirmed after 50 click attempts");
             }
             return;
         }
@@ -363,8 +374,24 @@ public final class AutoFarmClient implements ClientModInitializer {
         if (deployMenuStage > 0
                 && handler.syncId == deployPreviousSyncId
                 && title.equals(deployPreviousTitle)) {
-            if (++deployMenuWaitTicks > 200) {
-                abortDeploySequence("server did not advance to the next deploy menu");
+            deployMenuWaitTicks++;
+            int previousStage = deployMenuStage - 1;
+            int retrySlot = previousStage == 0 ? 13 : 15;
+            boolean retryItemPresent = handler.slots.size() > retrySlot
+                    && switch (previousStage) {
+                        case 0 -> handler.slots.get(retrySlot).getStack().isOf(Items.NETHERITE_SWORD);
+                        case 1 -> handler.slots.get(retrySlot).getStack().isOf(Items.LIME_STAINED_GLASS_PANE);
+                        case 2 -> handler.slots.get(retrySlot).getStack().isOf(Items.BARRIER);
+                        default -> false;
+                    };
+            if (deployMenuWaitTicks % 10 == 0 && deployClickAttempts < 50 && retryItemPresent) {
+                client.interactionManager.clickSlot(
+                        handler.syncId, retrySlot, 0, SlotActionType.PICKUP, client.player
+                );
+                deployClickAttempts++;
+            }
+            if (deployMenuWaitTicks > 600) {
+                abortDeploySequence("server did not advance after 50 click attempts");
             }
             return;
         }
@@ -397,6 +424,7 @@ public final class AutoFarmClient implements ClientModInitializer {
         deployPreviousSyncId = handler.syncId;
         deployPreviousTitle = title;
         deployMenuWaitTicks = 0;
+        deployClickAttempts = 1;
         client.interactionManager.clickSlot(handler.syncId, slot, 0, SlotActionType.PICKUP, client.player);
         deployMenuStage++;
         deployMenuDelay = 2;
@@ -405,6 +433,7 @@ public final class AutoFarmClient implements ClientModInitializer {
     private static void abortDeploySequence(String reason) {
         deployMenuStage = -1;
         deployMenuWaitTicks = 0;
+        deployClickAttempts = 0;
         releaseMovement(MinecraftClient.getInstance());
         tell("Deploy sequence stopped: " + reason + ". No target action started.");
     }
