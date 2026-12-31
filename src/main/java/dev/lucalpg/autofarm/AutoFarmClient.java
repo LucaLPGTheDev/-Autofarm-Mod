@@ -364,15 +364,18 @@ public final class AutoFarmClient implements ClientModInitializer {
                 if (mode == Mode.KK) beginKkPotions(client);
                 return;
             }
+            // Post-sequence watchdog: every 500 ms, inspect the still-open deploy
+            // menu, identify the Barrier by its actual item (not a hard-coded slot),
+            // and click it again until the server closes/advances the menu.
             deployMenuWaitTicks++;
-            if (deployMenuWaitTicks % 10 == 0 && deployClickAttempts < 50 && barrierSlot >= 0) {
+            if (deployMenuWaitTicks % 10 == 0 && barrierSlot >= 0) {
                 client.interactionManager.clickSlot(
                         client.player.currentScreenHandler.syncId, barrierSlot, 0, SlotActionType.PICKUP, client.player
                 );
                 deployClickAttempts++;
             }
-            if (deployMenuWaitTicks > 600) {
-                abortDeploySequence("final barrier selection was not accepted after 50 click attempts");
+            if (deployMenuWaitTicks > 2400) {
+                abortDeploySequence("deploy menu remained open; final Barrier was retried every 500 ms for 2 minutes");
             }
             return;
         }
