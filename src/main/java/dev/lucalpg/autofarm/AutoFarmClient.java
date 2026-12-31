@@ -487,7 +487,7 @@ public final class AutoFarmClient implements ClientModInitializer {
                     );
                 }
                 armorUnequippedForTarget = true;
-                player.sendMessage(Text.literal("AutoFarm: within 2 blocks of " + pkTarget + "; armor dropped on the ground."), false);
+                player.sendMessage(Text.literal("AutoFarm: within 10 blocks of " + pkTarget + "; armor dropped on the ground."), false);
             }
             return;
         }
