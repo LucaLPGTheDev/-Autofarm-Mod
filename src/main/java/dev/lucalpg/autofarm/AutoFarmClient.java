@@ -453,7 +453,7 @@ public final class AutoFarmClient implements ClientModInitializer {
         }
 
         double distanceSquared = player.squaredDistanceTo(target);
-        if (distanceSquared <= 4.0) {
+        if (distanceSquared <= 100.0) {
             releaseMovement(client);
             if (!armorUnequippedForTarget) {
                 for (int slot : ARMOR_SLOT_IDS) {
