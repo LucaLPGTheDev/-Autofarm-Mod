@@ -329,6 +329,14 @@ public final class AutoFarmClient implements ClientModInitializer {
 
     private static void beginDeploySequence(MinecraftClient client) {
         if (client.player == null || client.player.networkHandler == null) return;
+
+        // After respawning, the server can leave the previous deploy GUI (often
+        // the final Barrier screen) open. Close that stale container before
+        // issuing /deploy so the new sequence starts from its first menu.
+        if (client.currentScreen instanceof HandledScreen<?>) {
+            client.setScreen(null);
+        }
+
         deployMenuStage = 0;
         deployMenuDelay = 0;
         deployMenuWaitTicks = 0;
