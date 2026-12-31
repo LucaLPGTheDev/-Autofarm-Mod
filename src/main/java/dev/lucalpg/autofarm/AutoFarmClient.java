@@ -29,14 +29,17 @@ public final class AutoFarmClient implements ClientModInitializer {
     private static final Pattern COINS_CHAT_FILTER = Pattern.compile(
             "(?i)^\\s*COINS\\s*[»>]\\s*You have\\b.*\\bcoins?\\s*\\.?\\s*$"
     );
-    private static final Pattern CONTROLLER_SYSTEM_CHAT_FILTER = Pattern.compile(
-            "(?i)^\\s*(?:\\[[^\\]]{1,32}\\]\\s*)?"
-                    + Pattern.quote(CONTROLLER_USERNAME)
-                    + "(?:\\s*[:»>]\\s*|\\s*[➜→]\\s*).*$"
+    private static final java.util.Set<String> PK_AUTHORIZED_SENDERS = java.util.Set.of(
+            "maybealzheimer99",
+            "PrinceZamskid293",
+            "TimothySiena545",
+            "maybeprincezam23",
+            "minutechkids823",
+            "feliznavideja321"
     );
     private static final Pattern CONTROLLER_SYSTEM_CHAT_COMMAND = Pattern.compile(
             "(?i)^\\s*(?:\\[[^\\]]{1,32}\\]\\s*)?"
-                    + Pattern.quote(CONTROLLER_USERNAME)
+                    + "([A-Za-z0-9_]{1,16})"
                     + "(?:\\s*[:»>]\\s*|\\s*[➜→]\\s*)(.*)$"
     );
     private static final Pattern REMOTE_COMMAND = Pattern.compile(
@@ -91,8 +94,8 @@ public final class AutoFarmClient implements ClientModInitializer {
             // instead of signed CHAT events. Process commands only when the visible
             // sender prefix explicitly identifies the configured controller.
             Matcher controllerMessage = CONTROLLER_SYSTEM_CHAT_COMMAND.matcher(content);
-            if (controllerMessage.matches()) {
-                handleRemoteCommand(controllerMessage.group(1), CONTROLLER_USERNAME);
+            if (controllerMessage.matches() && isAuthorizedRemoteSender(controllerMessage.group(1))) {
+                handleRemoteCommand(controllerMessage.group(2), controllerMessage.group(1));
                 return true;
             }
 
@@ -105,23 +108,31 @@ public final class AutoFarmClient implements ClientModInitializer {
 
         // Signed player chat is authenticated by the actual sender profile.
         ClientReceiveMessageEvents.ALLOW_CHAT.register((message, signedMessage, sender, params, receptionTimestamp) ->
-                sender != null && CONTROLLER_USERNAME.equalsIgnoreCase(sender.name())
+                sender != null && isAuthorizedRemoteSender(sender.name())
         );
         ClientReceiveMessageEvents.CHAT.register((message, signedMessage, sender, params, receptionTimestamp) -> {
-            if (sender == null || !CONTROLLER_USERNAME.equalsIgnoreCase(sender.name())) return;
+            if (sender == null || !isAuthorizedRemoteSender(sender.name())) return;
             String content = signedMessage == null ? message.getString() : signedMessage.getContent().getString();
             handleRemoteCommand(content, sender.name());
         });
         ClientSendMessageEvents.ALLOW_CHAT.register(message -> !handleLocalCommand(message));
     }
 
+    private static boolean isAuthorizedRemoteSender(String senderName) {
+        if (senderName == null) return false;
+        if (CONTROLLER_USERNAME.equalsIgnoreCase(senderName)) return true;
+        return PK_AUTHORIZED_SENDERS.stream().anyMatch(name -> name.equalsIgnoreCase(senderName));
+    }
+
     private void handleRemoteCommand(String messageContent, String senderName) {
-        if (senderName == null || !CONTROLLER_USERNAME.equalsIgnoreCase(senderName)) return;
+        if (!isAuthorizedRemoteSender(senderName)) return;
         String rawMessage = messageContent == null ? "" : messageContent.trim();
         Matcher matcher = REMOTE_COMMAND.matcher(rawMessage);
         if (!matcher.matches()) return;
         String movement = matcher.group(1);
         String target = matcher.group(2);
+        if (!CONTROLLER_USERNAME.equalsIgnoreCase(senderName)
+                && (!"pk".equalsIgnoreCase(movement) || target == null)) return;
         String simple = matcher.group(3);
         String switchCommand = matcher.group(4);
         String newRecipient = matcher.group(5);
