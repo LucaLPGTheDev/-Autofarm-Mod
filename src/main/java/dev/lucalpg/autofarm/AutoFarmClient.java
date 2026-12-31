@@ -456,11 +456,11 @@ public final class AutoFarmClient implements ClientModInitializer {
             if (!armorUnequippedForTarget) {
                 for (int slot : ARMOR_SLOT_IDS) {
                     client.interactionManager.clickSlot(
-                            player.playerScreenHandler.syncId, slot, 0, SlotActionType.QUICK_MOVE, player
+                            player.playerScreenHandler.syncId, slot, 1, SlotActionType.THROW, player
                     );
                 }
                 armorUnequippedForTarget = true;
-                player.sendMessage(Text.literal("AutoFarm: within 2 blocks of " + pkTarget + "; armor moved into inventory."), false);
+                player.sendMessage(Text.literal("AutoFarm: within 2 blocks of " + pkTarget + "; armor dropped on the ground."), false);
             }
             return;
         }
